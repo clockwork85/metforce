@@ -111,3 +111,37 @@ This is the default NLDAS GRIB configuration:
 | downwelling_lwir  | "grib"       |
 | zenith            | "pvlib"      |
 | azimuth           | "pvlib"      |
+
+### Optional Hourly Air Profiles
+
+Add this section to download hourly profiles of height, pressure, temperature,
+and relative humidity from the NOAA High-Resolution Rapid Refresh (HRRR) model:
+
+```toml
+[air]
+source = "hrrr"
+folder = "my-site-air"
+```
+
+The optional `folder` path follows the same rule as `outfile`. A relative path
+starts in the working directory. The default is the output file name without
+its extension, plus `-air`, in the same directory as the output file.
+
+With `[air]`, every output format writes one profile CSV per hour and an
+`hours.csv` index in this folder. A `.met` file keeps its usual surface data
+format. A `.nc` file also carries the profiles and index data in its `air`
+group. The hours run from the whole UTC hour at or before `start_range` to the
+whole UTC hour at or after `end_range`, regardless of `freq`. The comparison
+temperature in the index is blank when there is no weather row at that hour.
+
+HRRR profiles cover the continental United States and describe clear air
+only. Cloud cover in the index is informational. Tiles are available from about
+August 2018, and full GRIB files from August 2014, with gaps in the first
+months. HRRR downloads are kept in a
+sibling of `tmp_grib_folder` with `-hrrr` added to its name. For example,
+`cache` uses `cache-hrrr` for HRRR. The `cleanup_folder` setting does not
+remove these kept HRRR downloads. Air settings, site coverage, and the tile
+decoder are checked before weather processing. A download problem happens after the weather files are written.
+Missing or rejected hours produce a nonzero exit status after the other
+available profiles are written. When no profiles are written, the NetCDF
+file has no air group.

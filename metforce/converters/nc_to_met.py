@@ -147,9 +147,23 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Convert MetForce NetCDF → legacy .met")
     p.add_argument("input_nc", type=str, help="Path to input NetCDF")
     p.add_argument("-o", "--out", type=str, default=None, help="Path for output .met")
+    p.add_argument("--air", type=Path, metavar="FOLDER", help="Export hourly air tables from the NetCDF air group")
     args = p.parse_args()
-    out = convert_nc_to_met(args.input_nc, args.out)
-    print(out)
+    if args.air is None:
+        print(convert_nc_to_met(args.input_nc, args.out))
+        return
+
+    from metforce.air import AirError, output_folder, read_air_group, write_index, write_table
+
+    try:
+        hours = read_air_group(args.input_nc)
+        folder = output_folder(args.air)
+        print(convert_nc_to_met(args.input_nc, args.out))
+        for hour in hours:
+            write_table(folder, hour)
+        write_index(folder, hours)
+    except (AirError, OSError) as error:
+        raise SystemExit(str(error)) from None
 
 
 if __name__ == "__main__":

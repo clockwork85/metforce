@@ -21,6 +21,7 @@ jedi==0.18.2
 loguru==0.7.0
 matplotlib-inline==0.1.6
 mypy-extensions==1.0.0
+numcodecs==0.12.1
 numpy==1.24.3
 openpyxl==3.1.2
 packaging==23.1

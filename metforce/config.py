@@ -35,6 +35,25 @@ class OutputConfig(BaseModel):
             raise ValueError(f"Invalid format: {v}")
         return v
 
+class AirConfig(BaseModel):
+    source: str
+    folder: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def check_settings(cls, values):
+        if not isinstance(values, dict):
+            raise ValueError("[air] must be a table with source and optional folder.")
+        unknown = sorted(values.keys() - {"source", "folder"})
+        if unknown:
+            raise ValueError(f"Unknown [air] key {', '.join(unknown)}. Use source and optional folder.")
+        if values.get("source") != "hrrr":
+            raise ValueError('[air] source must be "hrrr".')
+        if "folder" in values and (not isinstance(values["folder"], str) or not values["folder"].strip()):
+            raise ValueError("[air] folder must be a nonempty directory path.")
+        return values
+
+
 class WindConfig(BaseModel):
     """ Wind averaging configuration. """
     avg_method: str= Field("legacy_scalar", description="Wind averaging: 'legacy_scalar' or 'vector'")
@@ -171,6 +190,7 @@ class MetforceConfig(BaseModel):
     parameters: ParametersConfig
     wind: WindConfig = Field(default_factory=WindConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
+    air: AirConfig | None = None
 
     @model_validator(mode="before")
     @classmethod
