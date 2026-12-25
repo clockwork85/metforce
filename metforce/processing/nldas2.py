@@ -32,7 +32,7 @@ def _earthaccess_login() -> None:
 
 
 ###############################################################################
-# 1) Decide which dates to fetch, just like get_grib_dates
+# 1) Decide which dates to fetch
 ###############################################################################
 def get_nldas2_dates(
     metdata: pd.DataFrame | None,
@@ -43,7 +43,6 @@ def get_nldas2_dates(
 ) -> List[datetime.datetime]:
     """
     Determine which timestamps actually need to be pulled from NLDAS2.
-    Mirrors the logic in get_grib_dates.
     """
     logger.debug(f"From get_nldas2_dates: {parameters=}")
 
@@ -350,7 +349,7 @@ def build_nldas2_df(
 
 
 ###############################################################################
-# 6) Main entry point: process_nldas2_data, analogous to process_grib_data
+# 6) Main entry point: process_nldas2_data
 ###############################################################################
 def process_nldas2_data(
     parameters: Parameters,
