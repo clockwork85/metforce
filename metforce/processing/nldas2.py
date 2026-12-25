@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import datetime
 from pathlib import Path
-import shutil
+import tempfile
 from typing import Dict, List, Optional, Union, Any
 
 import numpy as np
@@ -199,7 +200,6 @@ nldas2_function_mapper = {
 def pull_nldas2_files(
     nldas2_dates: List[datetime.datetime],
     tmp_data_folder: str,
-    cleanup_folder: bool = False,
     **ea_search_kwargs: Any,
 ) -> Dict[datetime.datetime, str]:
     """
@@ -266,11 +266,6 @@ def pull_nldas2_files(
         except Exception as e:
             logger.warning(f"Could not parse date/time from {fn}: {e}")
 
-    # Step 5: Optionally cleanup
-    if cleanup_folder:
-        logger.debug(f"Removing temporary folder {tmp_path}")
-        shutil.rmtree(tmp_path, ignore_errors=True)
-
     logger.debug(f"NLDAS2: matched {len(results)}/{len(nldas2_dates)} requested hours.")
     return results
 
@@ -302,16 +297,16 @@ def build_nldas2_df(
         param_data: dict[str, list[float]] = {p: [] for p in parameters}
         for dt in nldas2_dates:
             fpath = files_or_dict[dt]
-            ds = xr.open_dataset(fpath, engine="netcdf4")
-            ds_time = ds.sel(time=dt, method="nearest")
-            for p in parameters:
-                if p not in nldas2_function_mapper:
-                    raise NotImplementedError(
-                        f"Parameter '{p}' not in nldas2_function_mapper. "
-                        f"Known keys: {list(nldas2_function_mapper.keys())}"
-                    )
-                val = nldas2_function_mapper[p](ds_time, latitude, longitude)
-                param_data[p].append(val)
+            with xr.open_dataset(fpath, engine="netcdf4") as ds:
+                ds_time = ds.sel(time=dt, method="nearest")
+                for p in parameters:
+                    if p not in nldas2_function_mapper:
+                        raise NotImplementedError(
+                            f"Parameter '{p}' not in nldas2_function_mapper. "
+                            f"Known keys: {list(nldas2_function_mapper.keys())}"
+                        )
+                    val = nldas2_function_mapper[p](ds_time, latitude, longitude)
+                    param_data[p].append(val)
 
         # Convert each param’s list -> Series
         param_series = {
@@ -396,19 +391,24 @@ def process_nldas2_data(
         logger.debug("No nldas2 parameters or no dates needed - returning None.")
         return None
 
-    # Pull the files (one file per hour)
-    nldas2_files_dict = pull_nldas2_files(
-        nldas2_dates,
-        tmp_data_folder,
-        cleanup_folder=cleanup_folder,
-        **ea_search_kwargs
-    )
-    if not nldas2_files_dict:
-        logger.warning("No NLDAS2 files returned by earthaccess!")
-        return None
+    # With cleanup, this run downloads into a folder of its own, which is removed after
+    # reading. Other files in tmp_data_folder, also those of other runs, are never touched.
+    download_folder = contextlib.nullcontext(tmp_data_folder)
+    if cleanup_folder:
+        parent = Path(tmp_data_folder).expanduser()
+        parent.mkdir(parents=True, exist_ok=True)
+        download_folder = tempfile.TemporaryDirectory(prefix="nldas2-", dir=parent)
 
-    # Build final DF
-    nldas2_df = build_nldas2_df(nldas2_params, nldas2_files_dict, latitude, longitude)
+    with download_folder as folder:
+        # Pull the files (one file per hour)
+        nldas2_files_dict = pull_nldas2_files(nldas2_dates, folder, **ea_search_kwargs)
+        if not nldas2_files_dict:
+            logger.warning("No NLDAS2 files returned by earthaccess!")
+            return None
+
+        # Build final DF
+        nldas2_df = build_nldas2_df(nldas2_params, nldas2_files_dict, latitude, longitude)
+
     if nldas2_df.empty:
         logger.warning("NLDAS2 DataFrame is empty after build.")
         return None

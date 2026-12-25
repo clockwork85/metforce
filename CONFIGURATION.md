@@ -30,7 +30,7 @@ This section sets up additional optional information.
 - `metstation_freq` : Desired frequency of the meteorological data. Uses [pandas offset aliases](https://pandas.pydata.org/pandas-docs/stable/user_guide/timeseries.html#timeseries-offset-aliases). No default value.
 - `location_name` : Name of the location. No default value.
 - `tmp_grib_folder` : Path to store temporary grib files. Default is `~/tmp_grib_folder`.
-- `cleanup_folder` : If `true`, the temporary grib files are deleted after usage. Default is `false`.
+- `cleanup_folder` : If `true`, the weather files are downloaded into a temporary folder inside `tmp_grib_folder`, and that folder is removed when they have been read or the run fails. Other files in `tmp_grib_folder` are kept, and files of earlier runs are not used. Default is `false`, which keeps the downloads so that the next run can use them.
 - `freq` : Desired frequency of the output data. Default is `1H`.
 - `pull_grib` : If `true`, the grib data is pulled automatically. Default is `true`.
 - `interp_method` : Desired method for interpolation. Default is `time`. You can use any of the [pandas interpolation methods](https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.DataFrame.interpolate.html#pandas.DataFrame.interpolate).
