@@ -103,3 +103,26 @@ After installing MetForce and creating a toml configuration file, you can run Me
 ```bash
 metforce.py /path/to/config.toml
 ```
+
+### Hourly Air Profiles
+
+To add hourly HRRR air profiles to a weather run, put this in its TOML file:
+
+```toml
+[air]
+source = "hrrr"
+```
+
+Run `python metforce.py site.toml` as usual. Each output format writes a folder
+of hourly tables and an `hours.csv` index. The `.met` format stays the same,
+and the `.nc` file also stores the profiles in its `air` group. To convert
+that file to `.met` and recover the same tables, run:
+
+```bash
+python scripts/convert_nc_to_met.py site.nc --air site-air
+```
+
+The profiles describe clear air over the continental United States. HRRR
+tiles are available from about August 2018, and full GRIB files from
+August 2014, with gaps in the first months.
+See [CONFIGURATION.md](CONFIGURATION.md) for folder and cache settings.

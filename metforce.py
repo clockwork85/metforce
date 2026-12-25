@@ -8,6 +8,8 @@ from typing import Any, Dict, Optional
 
 import pandas as pd
 
+from pydantic import ValidationError
+
 from metforce.config import parse_config
 from metforce.data_types import Parameters
 from metforce.logger_config import logger, set_loglevel
@@ -139,17 +141,38 @@ def _cli() -> None:
     set_loglevel(args.verbosity)
 
     # Parse configuration -------------------------------------------------------
-    cfg = parse_config(args.config)
+    try:
+        cfg = parse_config(args.config)
+    except ValidationError as error:
+        if any(item["loc"][:1] == ("air",) for item in error.errors()):
+            raise SystemExit(1) from None  # parse_config already logged the input error.
+        raise
     logger.debug(f"Loaded configuration: {cfg}")
 
     req = cfg.required
     opt = cfg.optional
     params = cfg.parameters.parameters
+    out_fmt = cfg.output.format
+    outfile = Path(opt.outfile)
+    met_path = outfile if out_fmt in {"met", "both"} else None
+    nc_path = outfile.with_suffix(".nc") if out_fmt in {"netcdf", "both"} else None
 
     # Map legacy attribute names -------------------------------------------------
     tmp_data_folder = (
         opt.tmp_data_folder if hasattr(opt, "tmp_data_folder") else opt.tmp_grib_folder
     )
+
+    if cfg.air is not None:
+        from metforce.air import AirError, output_folder, prepare_air, write_hourly_air
+
+        try:
+            temporary = Path(tmp_data_folder).expanduser().resolve()
+            if temporary == temporary.parent:
+                raise AirError("Choose a tmp_grib_folder below the filesystem root so HRRR can use a sibling folder.")
+            air_cache = output_folder(temporary.with_name(f"{temporary.name}-hrrr"), "Folder for HRRR downloads")
+            point, air_folder = prepare_air(req, outfile, cfg.air, (met_path, nc_path))
+        except (AirError, OSError) as error:
+            raise SystemExit(str(error)) from None
 
     # Run the pipeline -----------------------------------------------------------
     met_df = process_met_data(
@@ -188,8 +211,6 @@ def _cli() -> None:
     )
     logger.debug(f"Header prepared:\n{header}")
 
-    out_fmt = getattr(cfg, "output", None).format if hasattr(cfg, "output") else "met"
-
     netcdf_meta = {
         "title": getattr(cfg.output, "title", None)
                  or f"{opt.location_name or 'Location'} met forcing {req.start_range} to {req.end_range}",
@@ -204,13 +225,20 @@ def _cli() -> None:
     # -- write legacy .met if requested (default) ---
     write_outputs(
         met_df,
-        outfile_met=Path(opt.outfile) if out_fmt in {"met", "both"} else None,
-        outfile_nc=Path(opt.outfile).with_suffix(".nc") if out_fmt in {"netcdf", "both"} else None,
+        outfile_met=met_path,
+        outfile_nc=nc_path,
         output_format=out_fmt,
         netcdf_meta=netcdf_meta,
         header=header,
         parameters=params,
     )
+
+
+    if cfg.air is not None:
+        try:
+            write_hourly_air(req, air_cache, point, air_folder, met_df, nc_path)
+        except (AirError, OSError) as error:
+            raise SystemExit(str(error)) from None
 
 
 if __name__ == "__main__":  # pragma: no cover – entry‑point guard
