@@ -6,7 +6,6 @@ from metforce.data_types import Parameters
 from metforce.defaults import default_col_names
 from metforce.logger_config import logger
 from metforce.processing.util import add_date_columns, add_unused_columns, julian_to_datetime
-from metforce.processing.grib import build_grib_df, pull_grib_files
 
 
 # Function to merge dataframes and prepare for output

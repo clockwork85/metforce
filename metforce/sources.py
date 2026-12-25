@@ -3,7 +3,6 @@ from enum import Enum
 from typing import Callable
 
 from metforce.data_types import Parameters
-# from metforce.processing.grib import process_grib_data
 from metforce.processing.nldas2 import process_nldas2_data
 from metforce.processing.metstation import process_metstation_data
 from metforce.processing.pv import process_pvlib_data
@@ -17,12 +16,6 @@ class DataSourceStrategy(ABC):
 
     def process_data(self, parameters: Parameters, **kwargs):
         return self.processing_function(parameters, **kwargs)
-
-
-# class GribDataSourceStrategy(DataSourceStrategy):
-#
-#     def __init__(self):
-#         super().__init__(process_grib_data)
 
 
 class NLDAS2DataSourceStrategy(DataSourceStrategy):
@@ -52,7 +45,6 @@ class BruntDataSourceStrategy(DataSourceStrategy):
 
 
 class Source(Enum):
-    # GRIB = "grib"
     NLDAS2 = "nldas2"
     MET = "met"
     PVLIB = "pvlib"
@@ -61,7 +53,6 @@ class Source(Enum):
 
 
 source_strategies = {
-    # Source.GRIB.value: GribDataSourceStrategy(),
     Source.NLDAS2.value: NLDAS2DataSourceStrategy(),
     Source.MET.value: MetDataSourceStrategy(),
     Source.PVLIB.value: PvlibDataSourceStrategy(),

@@ -58,16 +58,6 @@ def process_met_data(
     dataframes: Dict[str, pd.DataFrame | None] = {}
 
     source_args: Dict[str, Dict[str, Any]] = {
-        # Source.GRIB.value: {
-        #     "parameters": parameters,
-        #     "metdata": metdata,
-        #     "date_range": date_range,
-        #     "latitude": latitude,
-        #     "longitude": longitude,
-        #     "tmp_grib_folder": tmp_data_folder,
-        #     "cleanup_folder": cleanup_folder,
-        #     "interp_method": interp_method,
-        # },
         Source.NLDAS2.value: {
             "parameters": parameters,
             "metdata": metdata,
