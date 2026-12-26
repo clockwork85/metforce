@@ -266,6 +266,27 @@ def _add_nldas2_provenance(
     _add_quality_assessment(ds, cf_var)
 
 
+def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str, Any]) -> None:
+    """Say that a variable is HRRR's own value at the nearest grid point."""
+    comment = " ".join(filter(None, (
+        "HRRR analysis at the nearest grid point, clouds included. "
+        "Values between whole hours are on a straight line.",
+        merged_metadata.get("comment"),
+    )))
+    ds[cf_var].attrs.update({
+        "source": "hrrr",
+        "data_type": "reanalysis",
+        "model": "HRRR (NOAA High-Resolution Rapid Refresh)",
+        "spatial_resolution": "3 km",
+        "temporal_resolution": "1 hour",
+        "cell_methods": "time: point",
+        "comment": merged_metadata.get("comment_replace") or comment,
+    })
+    if merged_metadata.get("references"):
+        ds[cf_var].attrs["references"] = merged_metadata["references"]
+    _add_quality_assessment(ds, cf_var)
+
+
 def _add_pvlib_provenance(
         ds: xr.Dataset,
         cf_var: str,
@@ -691,6 +712,9 @@ def build_netcdf_dataset(
 
             elif source == "nldas2":
                 _add_nldas2_provenance(ds, cf_var, param_config, merged_metadata)
+
+            elif source == "hrrr":
+                _add_hrrr_provenance(ds, cf_var, merged_metadata)
 
             elif source.startswith("pvlib"):
                 if param_name in ("zenith", "azimuth"):

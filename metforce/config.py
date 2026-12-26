@@ -10,6 +10,7 @@ from metforce.defaults import (
     default_global_coszenith,
     default_met,
     default_met_keys,
+    default_longwave_source,
     default_met_sources,
     default_met_grib,
     default_optional_met,
@@ -206,28 +207,35 @@ class MetforceConfig(BaseModel):
             parameters = vals["parameters"]
 
         # If neither parameters nor metfile -> GRIB/NLDAS defaults
-        if parameters is None and metfile is None:
-            logger.info("No parameters specified and no metfile; using NLDAS2 defaults")
+        if parameters is None:
+            logger.info("No parameters specified and no metfile; using NLDAS2 defaults, with longwave from HRRR")
             vals["parameters"] = default_met_grib
             parameters = vals["parameters"]
+
+        # The entries below are changed, and the defaults have to stay as they are.
+        parameters = {name: dict(settings) for name, settings in parameters.items()}
 
         # Fill missing parameter entries
         for p in list(default_met.keys()):
             if p not in parameters:
                 logger.debug(f"Parameter {p} missing; using default")
-                parameters[p] = default_met[p]
+                parameters[p] = dict(default_met[p])
 
         # Fill per-parameter source/key/fraction defaults
         for param, settings in parameters.items():
             source = settings.get("source")
             if source is None:
                 settings["source"] = default_met_sources[param]
+                if param == "downwelling_lwir" and not metfile:
+                    settings["source"] = default_longwave_source
             if settings["source"] == "met" and not settings.get("key"):
                 settings["key"] = default_met_keys[param]
             if source == "global_fraction" and not settings.get("fraction"):
                 settings["fraction"] = default_global_fraction[param]["fraction"]
             if source == "global_coszenith" and param == "direct_shortwave" and not settings.get("fraction"):
                 settings["fraction"] = default_global_coszenith[param]["fraction"]
+            if settings["source"] == "hrrr" and param != "downwelling_lwir":
+                raise ValueError(f'source = "hrrr" works for downwelling_lwir only, not for {param}.')
             parameters[param] = settings
 
         # Ensure nesting matches ParametersConfig shape

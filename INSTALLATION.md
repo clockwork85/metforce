@@ -44,7 +44,7 @@ pip install .
 
 This command installs the `metforce` package and all of its dependencies.
 
-For hourly HRRR air profiles, run `pip install numcodecs==0.12.1`. The full GRIB fallback also needs the `eccodes` Python package and library.
+For longwave from HRRR, the default without a weather station, and for hourly HRRR air profiles, run `pip install numcodecs==0.12.1`. The full GRIB fallback also needs the `eccodes` Python package and library.
 
 ## Usage
 See the [README.md](README.md) file for usage instructions.

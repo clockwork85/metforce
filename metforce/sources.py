@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Callable
 
 from metforce.data_types import Parameters
+from metforce.processing.hrrr import process_hrrr_data
 from metforce.processing.nldas2 import process_nldas2_data
 from metforce.processing.metstation import process_metstation_data
 from metforce.processing.pv import process_pvlib_data
@@ -16,6 +17,12 @@ class DataSourceStrategy(ABC):
 
     def process_data(self, parameters: Parameters, **kwargs):
         return self.processing_function(parameters, **kwargs)
+
+
+class HRRRDataSourceStrategy(DataSourceStrategy):
+
+    def __init__(self):
+        super().__init__(process_hrrr_data)
 
 
 class NLDAS2DataSourceStrategy(DataSourceStrategy):
@@ -45,6 +52,7 @@ class BruntDataSourceStrategy(DataSourceStrategy):
 
 
 class Source(Enum):
+    HRRR = "hrrr"
     NLDAS2 = "nldas2"
     MET = "met"
     PVLIB = "pvlib"
@@ -53,6 +61,8 @@ class Source(Enum):
 
 
 source_strategies = {
+    # First, so that a site or date without HRRR stops before the longer downloads.
+    Source.HRRR.value: HRRRDataSourceStrategy(),
     Source.NLDAS2.value: NLDAS2DataSourceStrategy(),
     Source.MET.value: MetDataSourceStrategy(),
     Source.PVLIB.value: PvlibDataSourceStrategy(),
