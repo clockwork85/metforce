@@ -137,10 +137,26 @@ with its clouds. It is the default when there is no `metfile`. A station's own
 measurement stays the default when there is one. For NLDAS-2, write
 `source = "nldas2"`.
 
-HRRR has a new value every hour. NLDAS-2 longwave changes only every 3 hours. At
-one station in Mississippi (October 11 to November 5, 2022, 624 hours), the
-root mean square difference from the measurement was 10.5 W/m² for HRRR and 17.2
-for NLDAS-2 in clear hours, and 23.0 and 21.6 in cloudy hours.
+HRRR has a new value every hour. NLDAS-2 longwave changes only every 3 hours.
+Both were compared with measurements at the seven SURFRAD stations of NOAA, eight
+hours on every tenth day from 2021 to 2024. The table has the differences at the
+nearest grid point in W/m². A clear hour has at most 5% cloud in HRRR.
+
+| Hours          | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
+|----------------|------------------------|---------------------------|---------------|------------------|
+| Clear (3,661)  | 19.4                   | 24.1                      | -11.5         | -6.9             |
+| Cloudy (4,425) | 24.7                   | 27.9                      | -9.2          | -8.5             |
+
+HRRR had the smaller root mean square in clear hours at all seven stations, and
+in cloudy hours at six. Its average is too low. Part of that comes from one
+station: at Desert Rock, Nevada, both sources were about 27 W/m² low until April
+2023 and about 10 after that, so its sensor probably read too high. Without those
+months, the clear hours have a root mean square of 16.3 for HRRR and 22.4 for
+NLDAS-2, and an average of -9.4 and -3.8.
+
+The stations are all in the continental United States, none of them on the Gulf
+coast. HRRR before December 2020 was an older version and was not compared. If a
+station near the site measured longwave, use its values instead.
 
 With a `freq` below one hour, values between whole hours lie on a straight line.
 HRRR covers the continental United States. Its files have longwave from August 23,
