@@ -8,8 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from numcodecs import Blosc
 
-from metforce import defaults
+from metforce import air, defaults
 from metforce.converters.nc_to_met import convert_nc_to_met
 from metforce.logger_config import logger
 from metforce.physics.solar_irradiance import decompose_shortwave
@@ -52,6 +53,16 @@ def archive(monkeypatch):
     monkeypatch.setattr(nldas2.ea, "search_data", search_data)
     monkeypatch.setattr(nldas2.ea, "download", download)
     return archive_hours
+
+
+@pytest.fixture
+def hrrr(monkeypatch):
+    """A made-up HRRR: longwave of 300 W/m2 plus the hour, and wind along the grid from its north with as many m/s as the hour."""
+    def fetch(url, span=None, *, session):
+        hour, field = int(url.split("z_anl.zarr")[0][-2:]), url.split("/")[-2]
+        return Blosc().encode(np.full((150, 150), {"DLWRF": 300.0 + hour, "UGRD": 0.0, "VGRD": -float(hour)}[field], dtype="<f4"))
+
+    monkeypatch.setattr(air, "fetch", fetch)
 
 
 @pytest.fixture
@@ -167,7 +178,7 @@ def test_the_netcdf_file_says_which_values_are_averages(command, archive):
 
 
 @pytest.mark.parametrize("step", ["1h", "2h"])
-def test_every_source_gives_the_value_at_the_time_of_its_row(command, archive, step):
+def test_every_source_gives_the_value_at_the_time_of_its_row(command, archive, hrrr, step):
     # The rule of docs/What_Each_Row_Means.md. All sources describe the same weather: 10 degC plus the hour, and more sun until 18:00.
     hours = np.arange(288) / 12 - 2.5 / 60  # A reading is the average of the five minutes before its time.
     station = {"AirT_2M": 10 + hours, "PSP_Total": 600 - 50 * abs(hours - 18), "RH_2M": 60.0}
@@ -181,6 +192,9 @@ def test_every_source_gives_the_value_at_the_time_of_its_row(command, archive, s
         assert rows["Zenith"].tolist() == pytest.approx([67.95, 57.56, 49.04, 43.56][::int(step[0])], abs=0.02)  # From pvlib.
     for name in ("Direct", "Diffuse"):
         assert from_station[name].to_numpy() == pytest.approx(from_nldas[name].to_numpy(), abs=0.5)
+    from_hrrr = command("14:00", "17:00", f'freq = "{step}"', sources(["downwelling_lwir", "wind_speed"], "hrrr"), station=station)
+    assert from_hrrr["LWdwn"].to_numpy() == pytest.approx(300 + np.array(first), abs=0.011)
+    assert from_hrrr["WndSpd"].to_numpy() == pytest.approx(0.52403 * np.array(first), abs=0.051)
 
 
 def test_a_missing_hour_stops_the_run(command, archive):

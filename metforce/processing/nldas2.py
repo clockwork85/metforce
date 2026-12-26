@@ -14,7 +14,7 @@ import earthaccess as ea
 from metforce.logger_config import logger
 from metforce.processing.util import check_for_missing_dates
 from metforce.data_types import Parameters  # or define your own type alias
-from metforce.physics.wind import resample_wind_vector_mean, wind_from_direction
+from metforce.physics.wind import DEFAULT_ROUGHNESS, resample_wind_vector_mean, speed_at_2m, wind_from_direction
 
 ###############################################################################
 # 0) Earthaccess login helper
@@ -123,15 +123,14 @@ def get_meridional_wind_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
     point = subselect_point(ds, lat, lon)
     return float(point["Wind_N"].values)
 
-def get_wind_speed_nldas2(ds: xr.Dataset, lat: float, lon: float, surface_roughness: float = 0.34) -> float:
+def get_wind_speed_nldas2(ds: xr.Dataset, lat: float, lon: float, surface_roughness: float = DEFAULT_ROUGHNESS) -> float:
     """
     Combine east & north wind, then log-scale from 10m → 2m
     """
     ue = get_zonal_wind_nldas2(ds, lat, lon)
     vn = get_meridional_wind_nldas2(ds, lat, lon)
     wind_10m = np.sqrt(ue**2 + vn**2)
-    # 10m → 2m
-    return wind_10m * np.log(2.0 / surface_roughness) / np.log(10.0 / surface_roughness)
+    return speed_at_2m(wind_10m, surface_roughness)
 
 def get_wind_direction_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
     ue = get_zonal_wind_nldas2(ds, lat, lon)
@@ -264,6 +263,7 @@ def build_nldas2_df(
     files_or_dict: list[str] | dict[datetime.datetime, str],
     latitude: float,
     longitude: float,
+    wind_roughness: float = DEFAULT_ROUGHNESS,
 ) -> pd.DataFrame:
     """
     Builds a DataFrame of NLDAS2 (or similar netCDF) data for the given parameters.
@@ -291,7 +291,8 @@ def build_nldas2_df(
                             f"Parameter '{p}' not in nldas2_function_mapper. "
                             f"Known keys: {list(nldas2_function_mapper.keys())}"
                         )
-                    val = nldas2_function_mapper[p](ds_time, latitude, longitude)
+                    extra = (wind_roughness,) if p == "wind_speed" else ()
+                    val = nldas2_function_mapper[p](ds_time, latitude, longitude, *extra)
                     param_data[p].append(val)
 
         # Convert each param’s list -> Series
@@ -350,6 +351,7 @@ def process_nldas2_data(
     interp_method: Optional[str] = None,
     wind_avg_method: str = "legacy_scalar",
     calm_threshold_mps: float = 0.2,
+    wind_roughness: float = DEFAULT_ROUGHNESS,
     **ea_search_kwargs: Any,
 ) -> Optional[pd.DataFrame]:
     """
@@ -404,7 +406,7 @@ def process_nldas2_data(
                              "hour, up to a few days ago. Change start_range or end_range.")
 
         # Build final DF
-        nldas2_df = build_nldas2_df(nldas2_params, nldas2_files_dict, latitude, longitude)
+        nldas2_df = build_nldas2_df(nldas2_params, nldas2_files_dict, latitude, longitude, wind_roughness)
         gaps = nldas2_df.isna()
         if gaps.any(axis=None):
             when = gaps.index[gaps.any(axis=1)][0]

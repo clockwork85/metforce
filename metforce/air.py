@@ -49,6 +49,7 @@ GROUND = (("surface", "HGT"), ("surface", "PRES"), ("2m_above_ground", "TMP"))
 WATER = ("entire_atmosphere_single_layer", "PWAT")
 CLOUD = ("entire_atmosphere", "TCDC")
 LONGWAVE = ("surface", "DLWRF")
+WIND = (("10m_above_ground", "UGRD"), ("10m_above_ground", "VGRD"))
 # GRIB2 discipline 0 parameter category and number.
 GRIB_PARAMETERS = {
     "HGT": (3, 5),
@@ -59,6 +60,8 @@ GRIB_PARAMETERS = {
     "PWAT": (1, 3),
     "TCDC": (6, 1),
     "DLWRF": (5, 3),
+    "UGRD": (2, 2),
+    "VGRD": (2, 3),
 }
 
 
@@ -81,6 +84,11 @@ class GridPoint:
     latitude: float
     longitude: float
     distance_m: float
+
+
+def grid_north(longitude: float) -> float:
+    """Direction of HRRR's grid north, in degrees clockwise from true north. HRRR gives its wind along the grid."""
+    return math.sin(math.radians(38.5)) * (longitude + 97.5)
 
 
 def grid_point(latitude: float, longitude: float) -> GridPoint:
@@ -279,12 +287,14 @@ def check_grib_field(ec, message, level, field):
     else:
         scale = ec.codes_get_long(message, "scaleFactorOfFirstFixedSurface")
         value = ec.codes_get_long(message, "scaledValueOfFirstFixedSurface") * 10.0**(-scale)
-        if level == "2m_above_ground":
-            matches = surface == 103 and value == 2
+        if level.endswith("m_above_ground"):
+            matches = surface == 103 and value == int(level.split("m_")[0])
         else:
             matches = surface == 100 and math.isclose(value, 100 * float(level[:-2]), abs_tol=0.1)
     if not matches:
         raise ValueError(f"HRRR GRIB message for {field} is not at {level}")
+    if (level, field) in WIND and not ec.codes_get_long(message, "uvRelativeToGrid"):
+        raise ValueError(f"HRRR GRIB message for {field} is not along the grid")
 
 
 def grib_value(raw, *, ec, hour, point, level, field):
@@ -325,8 +335,8 @@ def grib_reader(cache, hour, point):
     def read(level, field):
         if level in (WATER[0], CLOUD[0]):
             labels = ("entire atmosphere", "entire atmosphere (considered as a single layer)")
-        elif level == "2m_above_ground":
-            labels = ("2 m above ground",)
+        elif level.endswith("m_above_ground"):
+            labels = (level.replace("m_", " m ").replace("_", " "),)
         else:
             label = f"{level[:-2]} mb" if level.endswith("mb") else level
             labels = (label,)

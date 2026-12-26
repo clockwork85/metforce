@@ -34,6 +34,7 @@ This section sets up additional optional information.
 - `freq` : Time step of the output data. Default is `1h`. A row describes the weather at its time: station readings are averaged from half a step before it to half a step after it. With steps of several whole hours, every hour is calculated first. Each row then has the total precipitation and the averages of its hours, beginning with its own. `zenith` and `azimuth` are those of the row's first hour. For AdH use `1h` or shorter. See [What each row means](docs/What_Each_Row_Means.md) and [Data Columns and Units](README.md#data-columns-and-units).
 - `pull_nldas2` : If `true`, NLDAS-2 files are downloaded for every parameter with `source = "nldas2"`. Default is `false`, and a run that needs NLDAS-2 then stops. NLDAS-2 has one value for each whole hour, so start on a whole hour and use a `freq` of whole hours, such as `1h`, or `3h` if the file is not for AdH.
 - `interp_method` : Desired method for interpolation. Default is `time`. You can use any of the [pandas interpolation methods](https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.DataFrame.interpolate.html#pandas.DataFrame.interpolate).
+- `wind_roughness` : The ground around the site, as a name such as `"grass"` or a roughness length in meters. It is used for the wind speed at 2 m if that comes from NLDAS-2 or HRRR. Default is `0.34`. See [Wind at 2 m](#wind-at-2-m).
 
 ```toml
 [optional]
@@ -55,7 +56,7 @@ Each parameter has a `source` option:
 
 - `nldas2` : `pressure`, `temperature`, `relative_humidity`, `wind_speed`, `wind_direction`, `precipitation`, `global_shortwave` and `downwelling_lwir`.
 - `met` : A column of the station file.
-- `hrrr` : `downwelling_lwir` only.
+- `hrrr` : `downwelling_lwir`, `wind_speed` and `wind_direction`.
 - `brunt` : `downwelling_lwir` of a clear sky, calculated from `temperature` and `relative_humidity`. The longwave of clouds is not included.
 - `pvlib` : `zenith` and `azimuth`.
 - `pvlib_dirindex`, `pvlib_dirint`, `pvlib_disc` or `pvlib_erbs` : `direct_shortwave` and `diffuse_shortwave`, calculated from `global_shortwave`. Give both the same source unless the station measured one of them. If only one of them has a `pvlib` source, the other one follows it. Two different calculations stop the run.
@@ -87,6 +88,7 @@ If an optional argument is not provided, these are the defaults:
 | freq            | "1h"                |
 | pull_nldas2     | False               |
 | interp_method   | "time"              |
+| wind_roughness  | 0.34                |
 
 These are the default data sources for each parameter if you leave something under parameters blank.
 Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
@@ -122,6 +124,74 @@ These are the default sources without a `metfile` and without a `[parameters]` s
 | downwelling_lwir  | "hrrr"           |
 | zenith            | "pvlib"          |
 | azimuth           | "pvlib"          |
+
+### Wind at 2 m
+
+The `.met` file has the wind speed at 2 m, but the weather models give it at 10 m. The ground slows the wind near it, and
+rough ground slows it more. For wind from NLDAS-2 or HRRR, tell metforce what the ground is like. Copy these lines and
+remove the `#` from one of them:
+
+```toml
+[optional]
+# wind_roughness = "water"       # open water
+# wind_roughness = "bare"        # bare soil, mud or snow, without plants
+# wind_roughness = "grass"       # open, flat land with grass and few obstacles
+# wind_roughness = "low crops"   # low crops, a large obstacle here and there
+# wind_roughness = "high crops"  # high crops, scattered obstacles
+# wind_roughness = "bushes"      # bushes, parkland, many obstacles
+# wind_roughness = 0.05          # or your own value in meters
+```
+
+| Name           | Roughness length | Wind at 2 m, if it is 10 m/s at 10 m |
+|----------------|------------------|--------------------------------------|
+| `"water"`      | 0.0002 m         | 8.5 m/s                              |
+| `"bare"`       | 0.005 m          | 7.9 m/s                              |
+| `"grass"`      | 0.03 m           | 7.2 m/s                              |
+| `"low crops"`  | 0.1 m            | 6.5 m/s                              |
+| `"high crops"` | 0.25 m           | 5.6 m/s                              |
+| `0.34`         | 0.34 m           | 5.2 m/s                              |
+| `"bushes"`     | 0.5 m            | 4.6 m/s                              |
+
+The names and their values are classes 1 to 6 of the table of the World Meteorological Organization (WMO-No. 8, Volume I,
+Chapter 5, annex). Choose the ground of the few hundred meters around the site, above all where the wind comes from.
+
+- **The default is 0.34.** metforce has always used it, so older files stay the same. It is not a recommendation: for open
+  land with short grass, `"grass"` fits better.
+- **There is no name for forest or a town,** and numbers above 0.5 are refused. Between trees or buildings, the wind at
+  2 m depends on the place and cannot be calculated from the wind at 10 m. Use a measurement there.
+- **Wind from a station is not changed.** It has to be measured at 2 m.
+- The calculation is for a wind that is not changed by strong heating or cooling of the ground. On calm, sunny days and
+  clear nights the real wind at 2 m can be different.
+
+The wind can also come from the HRRR weather model, which has a 3 km grid:
+
+```toml
+[parameters.wind_speed]
+source = "hrrr"
+
+[parameters.wind_direction]  # AdH does not use the direction
+source = "hrrr"
+```
+
+NLDAS-2 stays the default. Both were compared with the wind at 10 m that was measured at the seven SURFRAD stations of
+NOAA, in 2,023 hours on 37 days from 2021 to 2024:
+
+| Station                    | Measured, m/s | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
+|----------------------------|---------------|------------------------|---------------------------|---------------|------------------|
+| Bondville, Illinois        | 4.79          | 1.07                   | 1.45                      | -13%          | -11%             |
+| Boulder, Colorado          | 3.41          | 2.17                   | 2.35                      | -26%          | +12%             |
+| Desert Rock, Nevada        | 4.12          | 1.51                   | 2.39                      | -2%           | -34%             |
+| Fort Peck, Montana         | 4.02          | 1.52                   | 2.00                      | -10%          | -7%              |
+| Goodwin Creek, Mississippi | 1.98          | 1.46                   | 2.33                      | +51%          | +97%             |
+| Penn State, Pennsylvania   | 3.12          | 1.36                   | 2.33                      | -1%           | +56%             |
+| Sioux Falls, South Dakota  | 4.02          | 1.18                   | 1.56                      | +13%          | +18%             |
+| All seven                  | 3.64          | 1.51                   | 2.09                      | -2%           | +10%             |
+
+HRRR had the smaller root mean square at all seven stations, but its average is not the closer one everywhere. The wind at
+2 m was not compared, because these stations do not measure it.
+
+The rules for places, dates and missing hours are the same as for the longwave below. Between whole hours, the speed lies
+on a straight line. HRRR gives its wind along its own grid, and metforce turns the direction to true north.
 
 ### Longwave From the Sky
 

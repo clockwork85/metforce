@@ -129,6 +129,12 @@ After installing MetForce and creating a toml configuration file, you can run Me
 metforce.py /path/to/config.toml
 ```
 
+### Wind at 2 m
+
+Wind from a weather model is calculated from 10 m down to 2 m, and the ground decides how much slower it is there. Set
+`wind_roughness` to a name such as `"grass"`. See [CONFIGURATION.md](CONFIGURATION.md#wind-at-2-m) for the names and for
+wind from HRRR.
+
 ### Longwave From the Sky
 
 Without weather station data, the longwave from the sky comes from the HRRR weather

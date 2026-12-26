@@ -14,8 +14,10 @@ from metforce.defaults import (
     default_met_sources,
     default_met_grib,
     default_optional_met,
+    hrrr_parameters,
 )
 from metforce.logger_config import logger
+from metforce.physics.wind import DEFAULT_ROUGHNESS, roughness_length
 
 class OutputConfig(BaseModel):
     """Output selection and NetCDF metadata"""
@@ -120,6 +122,15 @@ class OptionalConfig(BaseModel):
         "5min",
         description="Frequency of the met station data",
     )
+    wind_roughness: float = Field(
+        DEFAULT_ROUGHNESS,
+        description="Roughness length of the ground in meters or as a name, for the wind at 2 m from a weather model",
+    )
+
+    @field_validator("wind_roughness", mode="before")
+    @classmethod
+    def _in_meters(cls, value: Any) -> float:
+        return roughness_length(value)
 
     @model_validator(mode="before")
     @classmethod
@@ -245,9 +256,12 @@ class MetforceConfig(BaseModel):
                 settings["fraction"] = default_global_fraction[param]["fraction"]
             if source == "global_coszenith" and param == "direct_shortwave" and settings.get("fraction") is None:
                 settings["fraction"] = default_global_coszenith[param]["fraction"]
-            if settings["source"] == "hrrr" and param != "downwelling_lwir":
-                raise ValueError(f'source = "hrrr" works for downwelling_lwir only, not for {param}.')
+            if settings["source"] == "hrrr" and param not in hrrr_parameters:
+                raise ValueError(f'source = "hrrr" works for {", ".join(hrrr_parameters)} only, not for {param}.')
             parameters[param] = settings
+
+        if "wind_roughness" in (vals.get("optional") or {}) and parameters["wind_speed"]["source"] == "met":
+            logger.warning("wind_roughness is not used: the wind speed comes from the station and stays as it was measured.")
 
         # Ensure nesting matches ParametersConfig shape
         vals["parameters"] = {"parameters": parameters}

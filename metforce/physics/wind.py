@@ -6,6 +6,36 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
+DEFAULT_ROUGHNESS = 0.34  # In meters, used by metforce since 2023. No reason for this value is recorded.
+# Roughness length of the ground in meters. WMO-No. 8, Volume I, Chapter 5, annex, classes 1 to 6.
+GROUND_ROUGHNESS = {
+    "water": 0.0002,
+    "bare": 0.005,
+    "grass": 0.03,
+    "low crops": 0.1,
+    "high crops": 0.25,
+    "bushes": 0.5,
+}
+
+
+def roughness_length(value: float | str) -> float:
+    """Meters from a number or one of the names in GROUND_ROUGHNESS."""
+    names = ", ".join(f'"{name}"' for name in GROUND_ROUGHNESS)
+    if isinstance(value, str):
+        if value.strip().lower() not in GROUND_ROUGHNESS:
+            raise ValueError(f'wind_roughness = "{value}" is not known. Use one of {names}, or a number in meters. '
+                             "Between trees or buildings, the wind at 2 m cannot be calculated from the wind at 10 m.")
+        return GROUND_ROUGHNESS[value.strip().lower()]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0001 <= value <= 0.5:
+        raise ValueError(f"wind_roughness = {value} is not possible. Use a number from 0.0001 to 0.5 meters, or one of {names}. "
+                         "On rougher ground, the wind at 2 m cannot be calculated from the wind at 10 m.")
+    return float(value)
+
+
+def speed_at_2m(speed_at_10m, roughness: float):
+    """The wind at 2 m from the wind at 10 m, with the logarithmic profile over open ground."""
+    return speed_at_10m * np.log(2.0 / roughness) / np.log(10.0 / roughness)
+
 
 def _to_numpy(x: Iterable) -> np.ndarray:
     """ convert pandas/array-like to a 1D float64 ndarray. """
