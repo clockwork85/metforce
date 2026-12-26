@@ -31,8 +31,8 @@ This section sets up additional optional information.
 - `location_name` : Name of the location. No default value.
 - `tmp_grib_folder` : Folder for the downloaded NLDAS-2 files. HRRR downloads go to a folder beside it, with `-hrrr` added to its name. Default is `~/tmp_grib_folder`.
 - `cleanup_folder` : If `true`, the NLDAS-2 files are downloaded into a temporary folder inside `tmp_grib_folder`, and that folder is removed when they have been read or the run fails. Other files in `tmp_grib_folder` are kept, and files of earlier runs are not used. Default is `false`, which keeps the downloads so that the next run can use them. HRRR downloads are always kept.
-- `freq` : Time step of the output data. Default is `1h`. With steps of several whole hours, every hour is calculated first. Each row then has the total precipitation and the averages from its own time up to the next row. `zenith` and `azimuth` are those of the row's first hour.
-- `pull_nldas2` : If `true`, NLDAS-2 files are downloaded for every parameter with `source = "nldas2"`. Default is `false`, and a run that needs NLDAS-2 then stops. NLDAS-2 has one value for each whole hour, so start on a whole hour and use a `freq` of whole hours, such as `1h` or `3h`.
+- `freq` : Time step of the output data. Default is `1h`. With steps of several whole hours, every hour is calculated first. Each row then has the total precipitation and the averages from its own time up to the next row. `zenith` and `azimuth` are those of the row's first hour. For AdH use `1h` or shorter, see [Data Columns and Units](README.md#data-columns-and-units).
+- `pull_nldas2` : If `true`, NLDAS-2 files are downloaded for every parameter with `source = "nldas2"`. Default is `false`, and a run that needs NLDAS-2 then stops. NLDAS-2 has one value for each whole hour, so start on a whole hour and use a `freq` of whole hours, such as `1h`, or `3h` if the file is not for AdH.
 - `interp_method` : Desired method for interpolation. Default is `time`. You can use any of the [pandas interpolation methods](https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.DataFrame.interpolate.html#pandas.DataFrame.interpolate).
 
 ```toml
@@ -59,9 +59,9 @@ Each parameter has a `source` option:
 - `brunt` : `downwelling_lwir` of a clear sky, calculated from `temperature` and `relative_humidity`. The longwave of clouds is not included.
 - `pvlib` : `zenith` and `azimuth`.
 - `pvlib_dirindex`, `pvlib_dirint`, `pvlib_disc` or `pvlib_erbs` : `direct_shortwave` and `diffuse_shortwave`, calculated from `global_shortwave`. Give both the same source unless the station measured one of them. If only one of them has a `pvlib` source, the other one follows it. Two different calculations stop the run.
-- `global_80%` for `direct_shortwave` with `global_20%` for `diffuse_shortwave` : A fixed split of the horizontal irradiance. The percentage of `direct_shortwave` decides both. The direct part is then converted to direct normal irradiance. This split does not work beside a measured direct part.
+- `global_80%` for `direct_shortwave` with `global_20%` for `diffuse_shortwave` : A fixed split of the horizontal irradiance. The percentage of `direct_shortwave` decides both. The NetCDF file also has the direct part facing the sun, which can be far too high when the sun is low. This split does not work beside a measured direct part.
 
-Of the three shortwave columns, a station file needs only `global_shortwave` with the default settings, which calculate the direct and diffuse parts. If the station measured a part, give that part `source = "met"` to use it. A measured direct part is used as direct normal irradiance. Averages below zero become zero. A measured part and a calculated part do not have to add up to the measured total.
+Of the three shortwave columns, a station file needs only `global_shortwave` with the default settings, which calculate the direct and diffuse parts. If the station measured a part, give that part `source = "met"` to use it. A measured direct part must be direct normal irradiance, as a sensor that follows the sun measures it. The `.met` file then has the part of it that falls on flat ground, see [Data Columns and Units](README.md#data-columns-and-units). Averages below zero become zero. A measured part and a calculated part do not have to add up to the measured total.
 
 Each parameter also has an optional `key` option which can be used to override the default column name.
 

@@ -10,6 +10,7 @@ import pytest
 import xarray as xr
 
 from metforce import defaults
+from metforce.converters.nc_to_met import convert_nc_to_met
 from metforce.physics.solar_irradiance import decompose_shortwave
 from metforce.processing import derived_data, nldas2
 from metforce.processing.util import combine_hours
@@ -28,7 +29,7 @@ def sources(names, source):
 
 @pytest.fixture
 def archive(monkeypatch):
-    """A made-up NLDAS-2: 10 degC plus the hour, 1 mm of rain an hour, and wind on both sides of north."""
+    """A made-up NLDAS-2: 10 degC plus the hour, 1 mm of rain an hour, and wind from both sides of north."""
     archive_hours = SimpleNamespace(without_file=[], without_rain=[])
 
     def search_data(temporal, **kwargs):
@@ -39,7 +40,7 @@ def archive(monkeypatch):
         assert Path(folder).resolve() == Path("downloads").resolve()  # Never the default folder, which has real files.
         paths = [Path(folder) / f"NLDAS_FORA0125_H.A{hour:%Y%m%d.%H%M}.020.nc" for hour in hours]
         for hour, path in zip(hours, paths):
-            values = dict(Tair=283.15 + hour.hour, PSurf=101000.0, Qair=0.006, Wind_E=(-1.0) ** hour.hour, Wind_N=5.0,
+            values = dict(Tair=283.15 + hour.hour, PSurf=101000.0, Qair=0.006, Wind_E=-(-1.0) ** hour.hour, Wind_N=-5.0,
                           SWdown=600.0 - 50.0 * abs(hour.hour - 18), LWdown=300.0, Rainf=np.nan if hour.hour in archive_hours.without_rain else 1.0)
             xr.Dataset({name: (("time", "lat", "lon"), [[[value]]]) for name, value in values.items()},
                        coords={"time": [hour], "lat": [34.2], "lon": [-89.9]}).to_netcdf(path)
@@ -96,7 +97,7 @@ def test_a_single_hour_has_a_direct_beam(command, method):
     alone = command("18:00", "18:00", parameters=split, station={}).iloc[0]
     among_others = command("17:00", "19:00", parameters=split, station={}).loc["18:00"]
     assert alone["Direct"] == pytest.approx(among_others["Direct"], rel=0.1) and alone["Direct"] > 200
-    assert alone["Direct"] * np.cos(np.radians(alone["Zenith"])) + alone["Diffuse"] == pytest.approx(600, abs=0.2)
+    assert alone["Direct"] + alone["Diffuse"] == pytest.approx(600, abs=0.2)
 
 
 @pytest.mark.parametrize("method", ["dirindex", "dirint"])
@@ -126,6 +127,9 @@ def test_long_steps_use_every_hour(command, archive):
         first_hours, second_hours = hours[name].iloc[::2].to_numpy(), hours[name].iloc[1::2].to_numpy()
         assert steps[name].to_numpy() == pytest.approx((first_hours + second_hours) / 2, abs=0.011)
     assert steps["Zenith"].tolist() == hours["Zenith"].iloc[::2].tolist()
+    assert (steps["Direct"] + steps["Diffuse"]).to_numpy() == pytest.approx(steps["Global"].to_numpy(), abs=0.011)
+    written, converted = (Path(path).read_text().splitlines()[3:] for path in ("site.met", convert_nc_to_met("site.nc", "converted.met")))
+    assert converted == written
 
 
 @pytest.mark.parametrize("start, step", [("14:00", "1h"), ("14:00", "2h"), ("15:00", "3h")])
@@ -274,7 +278,7 @@ def test_a_slow_station_alone(command):
     assert steps["Temp"].tolist() == [4.5, 6.5] and (steps["Precip"] == 0.5).all()
     for name in ("Global", "Direct", "Diffuse"):
         assert steps[name].to_numpy() == pytest.approx(readings[name].to_numpy().reshape(2, 2).mean(axis=1), rel=0.05)
-    assert steps["Direct"].iloc[1] > 200
+    assert steps["Direct"].iloc[1] > 100
 
 
 def test_missing_hours_and_calm_wind_in_a_long_step():

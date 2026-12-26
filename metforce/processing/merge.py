@@ -3,8 +3,9 @@ from typing import Dict
 import pandas as pd
 
 from metforce.data_types import Parameters
-from metforce.defaults import default_col_names
+from metforce.defaults import output_columns
 from metforce.logger_config import logger
+from metforce.physics.solar_irradiance import direct_on_flat_ground
 from metforce.processing.util import add_date_columns, add_unused_columns, combine_hours, julian_to_datetime
 
 
@@ -18,6 +19,10 @@ def merge_and_prepare_for_output(parameters: Dict[str, Dict[str, str]],
     # Build the new dataframe with the DateTimes as the index to add columns to
     met_df = merge_met_dataframes(parameters, dataframes)
 
+    # Before hours are combined: a long step's mean beam and first sun angle do not give the mean on flat ground
+    met_df["direct_horizontal"] = direct_on_flat_ground(
+        met_df["direct_shortwave"].astype(float), met_df["zenith"].astype(float))
+
     # Output steps longer than an hour were calculated for each of their hours
     if steps is not None:
         met_df = combine_hours(met_df, steps)
@@ -29,7 +34,7 @@ def merge_and_prepare_for_output(parameters: Dict[str, Dict[str, str]],
     met_df = add_date_columns(met_df)
 
     # Reorder the columns to match the default column order
-    met_df = met_df[list(default_col_names.keys())]
+    met_df = met_df[output_columns]
     logger.trace(f"{met_df=}")
 
     logger.trace(f"{met_df.relative_humidity=}")

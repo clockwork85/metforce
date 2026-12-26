@@ -49,9 +49,10 @@ Each data column in the dataset is associated with a specific unit. The followin
 | temperature       | Temp              | Degrees Celsius (°C) |
 | relative_humidity | RH                | Percent (%) |
 | wind_speed        | WndSpd            | Meters per Second (m/s) |
-| wind_direction    | WndDir            | Degrees (°) |
+| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from north |
 | visibility        | Vis               | Meters (m) |
 | aerosol           | Aer               | Meters (m) |
+| precipitation     | Precip            | Millimeters (mm) |
 | cloud_cover_1     | CC1               | No Units (-) |
 | cloud_cover_2     | CC2               | No Units (-) |
 | cloud_cover_3     | CC3               | No Units (-) |
@@ -59,13 +60,34 @@ Each data column in the dataset is associated with a specific unit. The followin
 | cloud_cover_5     | CC5               | No Units (-) |
 | cloud_cover_6     | CC6               | No Units (-) |
 | cloud_cover_7     | CC7               | No Units (-) |
-| precipitation     | Precip            | Millimeters (mm) |
 | global_shortwave  | Global            | Watts per Square Meter (W/m²) |
-| direct_shortwave  | Direct            | Watts per Square Meter (W/m²) |
+| direct_shortwave  | Direct            | Watts per Square Meter (W/m²) on flat ground |
 | diffuse_shortwave | Diffuse           | Watts per Square Meter (W/m²) |
 | downwelling_lwir  | LWdwn             | Watts per Square Meter (W/m²) |
 | zenith            | Zenith            | Degrees (°) |
 | azimuth           | Azimuth           | Degrees (°) |
+
+The table has the order of the columns in the `.met` file. AdH reads them by their position.
+
+**Direct in the `.met` file.** The `.met` file follows AdH, which expects direct sunlight on flat ground and divides it by
+the cosine of `Zenith` itself. So `Global` = `Direct` + `Diffuse`, unless the station measured the parts. The NetCDF file has
+the direct sunlight both ways: on flat ground and facing the sun (DNI).
+
+**Use hourly or shorter steps for AdH.** In longer steps, `Direct` is the average of several hours, but `Zenith` is that of the
+first hour. AdH then calculates wrong direct sunlight, most of all in the morning and evening.
+
+**Direct in older files.** Files made between September 23, 2025 and December 26, 2026 can have the value facing the sun in the
+`.met` file, and so can older files with direct sunlight measured by a sensor that follows the sun. AdH then gets too much
+sunlight. In a correct file with calculated parts, `Direct` + `Diffuse` gives `Global`. To correct a file with steps of an hour or
+shorter, multiply `Direct` by the cosine of `Zenith`, and use 0 where `Zenith` is 90 or more.
+
+**Wind direction in older files.** Until December 26, 2026, the wind direction taken from NLDAS-2 was where the wind blows to,
+in the `.met` and the NetCDF file. To correct an older file, add 180 degrees and subtract 360 from values of 360 or more. Leave
+rows without wind at 0. Rows with wind from exactly north or south cannot be corrected: they had 90 or 270 degrees.
+Directions from a station file were always written as measured.
+
+**Converted files.** Until December 26, 2026, a `.met` file converted from NetCDF had no cloud columns, so AdH read the columns
+after them wrong. Convert such a file again.
 
 **Pressure in older files.** Until the fix of November 27, 2026, pressure taken from NLDAS-2 (GRIB or NetCDF) was written in
 kilopascals (about 100.8) under the `mbar` heading. Station barometer pressure was always written in mbar. To correct an

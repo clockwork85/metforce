@@ -53,6 +53,11 @@ metfile = "station.xlsx"
 SUNLIGHT = ["global_shortwave", "direct_shortwave", "diffuse_shortwave"]
 
 
+def on_flat_ground(beam, sun):
+    """The Direct column of a .met file for a measured beam, with its two decimals."""
+    return pytest.approx((beam * np.cos(np.radians(sun.zenith))).to_numpy(), abs=0.07)
+
+
 def met(*names):
     return "\n".join(f'[parameters.{name}]\nsource = "met"' for name in names)
 
@@ -64,13 +69,13 @@ def test_default_settings_split_the_measured_total(command, monkeypatch):
     assert methods == ["dirindex"]
     assert (sun.global_shortwave == 600).all()
     assert (sun.direct_shortwave > 100).all() and (sun.diffuse_shortwave > 100).all()
-    total = sun.direct_shortwave * np.cos(np.radians(sun.zenith)) + sun.diffuse_shortwave
-    assert total.to_numpy() == pytest.approx(600, abs=0.2)
+    assert (sun.direct_shortwave + sun.diffuse_shortwave).to_numpy() == pytest.approx(600, abs=0.011)
 
 
 def test_all_three_measured_columns_are_kept(command):
     sun = command({"PSP_Total": 600.0, "Direct": 700.0, "Diffuse": 90.0}, met(*SUNLIGHT))
-    assert (sun[SUNLIGHT] == [600, 700, 90]).all(axis=None)
+    assert (sun.global_shortwave == 600).all() and (sun.diffuse_shortwave == 90).all()
+    assert sun.direct_shortwave.to_numpy() == on_flat_ground(700, sun)
 
 
 def test_negative_readings_become_zero(command):
@@ -84,7 +89,10 @@ def test_one_measured_part_is_kept_beside_a_calculated_one(command, measured, co
     calculated = command({"PSP_Total": 600.0})
     sun = command({"PSP_Total": 600.0, column: value}, met(f"{measured}_shortwave"))
     other = {"direct": "diffuse", "diffuse": "direct"}[measured]
-    assert (sun[f"{measured}_shortwave"] == value).all()
+    if measured == "direct":
+        assert sun.direct_shortwave.to_numpy() == on_flat_ground(value, sun)
+    else:
+        assert (sun.diffuse_shortwave == value).all()
     assert (sun[f"{other}_shortwave"] == calculated[f"{other}_shortwave"]).all()
 
 
@@ -99,7 +107,7 @@ def test_measured_diffuse_beside_a_fixed_share_of_direct(command):
     settings = met("diffuse_shortwave") + '\n[parameters.direct_shortwave]\nsource = "global_70%"'
     sun = command({"PSP_Total": 600.0, "Diffuse": 90.0}, settings)
     assert (sun.diffuse_shortwave == 90).all()
-    assert (sun.direct_shortwave * np.cos(np.radians(sun.zenith))).to_numpy() == pytest.approx(420, abs=0.2)
+    assert sun.direct_shortwave.to_numpy() == pytest.approx(420, abs=0.011)
 
 
 @pytest.mark.parametrize("split", [("global_80%", "global_20%"), ("global_coszenith", "global_coszenith")])
@@ -108,7 +116,7 @@ def test_a_fixed_split_has_no_beam_before_sunrise(command, split):
     settings = "\n".join(f'[parameters.{part}_shortwave]\nsource = "{source}"' for part, source in zip(("direct", "diffuse"), split))
     sun = command({"PSP_Total": 25.0}, settings, hours=(12, 13, 14))
     assert sun.zenith[0] > 90 and sun.direct_shortwave[0] == 0 and sun.diffuse_shortwave[0] == 25
-    assert 0 < sun.direct_shortwave[2] < 1361
+    assert sun.direct_shortwave[2] + sun.diffuse_shortwave[2] == pytest.approx(25, abs=0.011) and sun.direct_shortwave[2] > 0
 
 
 def fixed_split(split, zenith):

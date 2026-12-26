@@ -14,7 +14,7 @@ import earthaccess as ea
 from metforce.logger_config import logger
 from metforce.processing.util import check_for_missing_dates
 from metforce.data_types import Parameters  # or define your own type alias
-from metforce.physics.wind import resample_wind_vector_mean
+from metforce.physics.wind import resample_wind_vector_mean, wind_from_direction
 
 ###############################################################################
 # 0) Earthaccess login helper
@@ -134,23 +134,9 @@ def get_wind_speed_nldas2(ds: xr.Dataset, lat: float, lon: float, surface_roughn
     return wind_10m * np.log(2.0 / surface_roughness) / np.log(10.0 / surface_roughness)
 
 def get_wind_direction_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
-    """
-    Same direction logic as in grib code.
-    """
     ue = get_zonal_wind_nldas2(ds, lat, lon)
     vn = get_meridional_wind_nldas2(ds, lat, lon)
-
-    if ue == 0 and vn == 0:
-        return 0.0
-    import math
-    if ue != 0:
-        wd = np.degrees(math.atan2(ue, vn))
-    else:
-        wd = np.degrees(math.pi/2.0*(vn/abs(vn)))
-
-    if wd < 0:
-        wd += 360.0
-    return wd
+    return wind_from_direction(ue, vn)
 
 def get_shortwave_radiation_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
     """

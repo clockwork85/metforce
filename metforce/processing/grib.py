@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from metforce.logger_config import logger
+from metforce.physics.wind import wind_from_direction
 
 class GID(Enum):
     TMP_2M_ABOVE_GROUND_TEMPERATURE = 0
@@ -81,17 +82,7 @@ def get_wind_direction(gid_list: List, latitude: float, longitude: float) -> flo
     zonal_wind_speed = get_zonal_wind_speed_grib(gid_list, latitude, longitude)
     meridional_wind_speed = get_meridional_wind_speed_grib(gid_list, latitude, longitude)
 
-    if zonal_wind_speed == 0 and meridional_wind_speed == 0:
-        return 0
-    elif zonal_wind_speed != 0:
-        wind_direction = np.degrees(np.arctan2(zonal_wind_speed, meridional_wind_speed))
-    else:
-        wind_direction = np.degrees(np.pi/2.0*(meridional_wind_speed/np.abs(meridional_wind_speed)))
-
-    if wind_direction < 0:
-        wind_direction = wind_direction + 360.0
-
-    return wind_direction
+    return wind_from_direction(zonal_wind_speed, meridional_wind_speed)
 
 def get_shortwave_radiation(gid_list: List, latitude: float, longitude: float) -> float:
     gid = gid_list[GID.SW_RADIATION_FLUX_DOWNWARDS.value]

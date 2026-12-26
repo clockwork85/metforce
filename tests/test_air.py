@@ -16,6 +16,7 @@ import xarray as xr
 from numcodecs import Blosc
 
 from metforce import air, output
+from metforce.defaults import output_columns
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +85,7 @@ def cli(monkeypatch, tmp_path):
 
     def weather(*args, freq, **kwargs):
         Path("weather-read").write_text(kwargs["tmp_data_folder"])
-        return pd.DataFrame({"temperature": 7.1234}, index=pd.date_range(args[2], args[3], freq=freq))
+        return pd.DataFrame(dict.fromkeys(output_columns, 1.0) | {"temperature": 7.1234}, index=pd.date_range(args[2], args[3], freq=freq))
 
     monkeypatch.setitem(main.__globals__, "process_met_data", weather)
 

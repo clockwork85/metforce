@@ -11,7 +11,8 @@ import xarray as xr
 from pandas.tseries.frequencies import to_offset
 
 from metforce.output import create_header, write_met_data
-from metforce.defaults import default_col_names
+from metforce.defaults import output_columns
+from metforce.processing.util import add_date_columns, add_unused_columns
 
 
 # CF name -> (internal parameter name used by write_met_data, unit back-converter)
@@ -42,6 +43,10 @@ _CF_TO_PARAM: dict[str, tuple[str, callable]] = {
         "direct_shortwave",
         lambda a: np.asarray(a, dtype=float),
     ),
+    "surface_direct_downwelling_shortwave_flux_in_air": (
+        "direct_horizontal",
+        lambda a: np.asarray(a, dtype=float),
+    ),  # older files do not have it, and the writer calculates it from the beam and the zenith angle
     "surface_diffuse_downwelling_shortwave_flux_in_air": (
         "diffuse_shortwave",
         lambda a: np.asarray(a, dtype=float),
@@ -86,35 +91,27 @@ def _met_df_from_dataset(ds: xr.Dataset) -> pd.DataFrame:
     time = _to_naive_utc_index(ds)
     df = pd.DataFrame(index=time)
 
-    # discrete time parts first
-    df["day"] = time.dayofyear
-    df["hour"] = time.hour
-    df["minute"] = time.minute
-
     # mapped variables from CF names → internal names
     for cf_name, (param, back_convert) in _CF_TO_PARAM.items():
         if cf_name in ds.variables:
             vals = ds[cf_name].values
             df[param] = back_convert(vals)
 
-    # current .met requirements for AdH
-    if "visibility" not in df.columns:
-        df["visibility"] = -10.0
-    if "aerosol" not in df.columns:
-        df["aerosol"] = 10.0
-
-    for i in range(1, 8):
-        col = f"CC{i}"
-        if col not in df.columns:
-            df[col] = 0
+    # AdH reads the columns by their position, so every one must be there and have a value
+    needed = {cf_name: param for cf_name, (param, _) in _CF_TO_PARAM.items() if param != "direct_horizontal"}
+    if missing := [cf_name for cf_name, param in needed.items() if param not in df]:
+        raise ValueError(f"A .met file needs every column. This NetCDF file has no {', '.join(missing)}.")
+    if gaps := [cf_name for cf_name, (param, _) in _CF_TO_PARAM.items() if param in df and df[param].isna().any()]:
+        raise ValueError(f"A .met file needs every value. This NetCDF file has missing values in {', '.join(gaps)}.")
+    df = add_date_columns(add_unused_columns(df))
 
     # Final column order should match legacy writer expectations
-    order = [k for k in default_col_names.keys() if k in df.columns]
+    order = [k for k in output_columns if k in df.columns]
     return df[order]
 
 
 def convert_nc_to_met(in_nc: str | Path, out_met: str | Path | None = None) -> Path:
-    """Convert a CF-ish MetForce NetCDF file → legacy `.met` using your existing writer."""
+    """Convert a CF-ish MetForce NetCDF file → legacy `.met`, with the same writer as a run."""
     in_nc = Path(in_nc)
     out_met = Path(out_met) if out_met is not None else in_nc.with_suffix(".met")
 
@@ -123,7 +120,7 @@ def convert_nc_to_met(in_nc: str | Path, out_met: str | Path | None = None) -> P
     # Rebuild the legacy frame
     met_df = _met_df_from_dataset(ds)
 
-    # Header: use global attrs your writer already populates when creating NetCDF. :contentReference[oaicite:2]{index=2}
+    # Header: use the global attributes of the NetCDF file.
     time = met_df.index
     start = time[0].strftime("%Y-%m-%d %H:%M")
     end   = time[-1].strftime("%Y-%m-%d %H:%M")
@@ -138,7 +135,7 @@ def convert_nc_to_met(in_nc: str | Path, out_met: str | Path | None = None) -> P
                        ds.attrs.get("elevation", np.nan)))
     header = create_header(location_name, lat, lon, elev, start, end, freq)
 
-    # Let the existing .met writer handle formatting widths/decimals. :contentReference[oaicite:3]{index=3}
+    # The .met writer handles widths and decimals
     write_met_data(met_df, str(out_met), header, parameters={}, write_source=False)
     return out_met
 
@@ -150,7 +147,10 @@ def main() -> None:
     p.add_argument("--air", type=Path, metavar="FOLDER", help="Export hourly air tables from the NetCDF air group")
     args = p.parse_args()
     if args.air is None:
-        print(convert_nc_to_met(args.input_nc, args.out))
+        try:
+            print(convert_nc_to_met(args.input_nc, args.out))
+        except (ValueError, OSError) as error:
+            raise SystemExit(f"{args.input_nc}: {error}") from None
         return
 
     from metforce.air import AirError, output_folder, read_air_group, write_index, write_table
@@ -162,8 +162,8 @@ def main() -> None:
         for hour in hours:
             write_table(folder, hour)
         write_index(folder, hours)
-    except (AirError, OSError) as error:
-        raise SystemExit(str(error)) from None
+    except (AirError, ValueError, OSError) as error:
+        raise SystemExit(f"{args.input_nc}: {error}") from None
 
 
 if __name__ == "__main__":
