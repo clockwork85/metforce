@@ -197,6 +197,19 @@ def test_every_source_gives_the_value_at_the_time_of_its_row(command, archive, h
     assert from_hrrr["WndSpd"].to_numpy() == pytest.approx(0.52403 * np.array(first), abs=0.051)
 
 
+@pytest.mark.parametrize("source, at_10m", [("hrrr", [14, 15]), ("nldas2", [26**0.5] * 2)])
+def test_the_roughness_in_the_settings_reaches_the_files(command, archive, hrrr, source, at_10m):
+    wind = sources(["wind_speed", "wind_direction"], source)
+    for setting, factor, meters in (("", 0.52403, 0.34), ('wind_roughness = "grass"', 0.72295, 0.03), ("wind_roughness = 0.1", 0.65052, 0.1)):
+        rows = command("14:00", "15:00", f"{NLDAS}\n{setting}", wind, station={})
+        assert rows["WndSpd"].to_numpy() == pytest.approx(factor * np.array(at_10m), abs=0.051)
+        with xr.open_dataset("site.nc") as file:
+            assert file["wind_speed"].attrs["roughness_length_m"] == meters
+            assert file["wind_speed"].to_numpy() == pytest.approx(factor * np.array(at_10m), abs=1e-3)
+    if source == "hrrr":
+        assert rows["WndDir"].tolist() == [4.7, 4.7]  # From HRRR's grid north.
+
+
 def test_a_missing_hour_stops_the_run(command, archive):
     archive.without_file.append(15)
     with pytest.raises(ValueError, match=r"no file for 2022-10-13 15:00 UTC \(1 missing"):

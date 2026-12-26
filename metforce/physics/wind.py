@@ -23,7 +23,7 @@ def roughness_length(value: float | str) -> float:
     names = ", ".join(f'"{name}"' for name in GROUND_ROUGHNESS)
     if isinstance(value, str):
         if value.strip().lower() not in GROUND_ROUGHNESS:
-            raise ValueError(f'wind_roughness = "{value}" is not known. Use one of {names}, or a number in meters. '
+            raise ValueError(f'wind_roughness = "{value}" is not known. Use one of {names}, or a number in meters without quotes. '
                              "Between trees or buildings, the wind at 2 m cannot be calculated from the wind at 10 m.")
         return GROUND_ROUGHNESS[value.strip().lower()]
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0001 <= value <= 0.5:
@@ -33,7 +33,10 @@ def roughness_length(value: float | str) -> float:
 
 
 def speed_at_2m(speed_at_10m, roughness: float):
-    """The wind at 2 m from the wind at 10 m, with the logarithmic profile over open ground."""
+    """
+    The wind at 2 m from the wind at 10 m, with the logarithmic profile over open ground.
+    It is a rough, probably too high value if the plants are not much lower than 2 m.
+    """
     return speed_at_10m * np.log(2.0 / roughness) / np.log(10.0 / roughness)
 
 

@@ -128,11 +128,10 @@ These are the default sources without a `metfile` and without a `[parameters]` s
 ### Wind at 2 m
 
 The `.met` file has the wind speed at 2 m, but the weather models give it at 10 m. The ground slows the wind near it, and
-rough ground slows it more. For wind from NLDAS-2 or HRRR, tell metforce what the ground is like. Copy these lines and
-remove the `#` from one of them:
+rough ground slows it more. For wind from NLDAS-2 or HRRR, tell metforce what the ground is like. Copy these lines into
+your `[optional]` section and remove the `#` from one of them:
 
 ```toml
-[optional]
 # wind_roughness = "water"       # open water
 # wind_roughness = "bare"        # bare soil, mud or snow, without plants
 # wind_roughness = "grass"       # open, flat land with grass and few obstacles
@@ -153,10 +152,16 @@ remove the `#` from one of them:
 | `"bushes"`     | 0.5 m            | 4.6 m/s                              |
 
 The names and their values are classes 1 to 6 of the table of the World Meteorological Organization (WMO-No. 8, Volume I,
-Chapter 5, annex). Choose the ground of the few hundred meters around the site, above all where the wind comes from.
+Chapter 5, annex). Choose the ground that covers most of the area around the site, above all where the wind comes from.
+Your own value can be from 0.0001 to 0.5.
 
 - **The default is 0.34.** metforce has always used it, so older files stay the same. It is not a recommendation: for open
   land with short grass, `"grass"` fits better.
+- **The last three rows are rough values.** The calculation is made for plants that are much lower than 2 m. Among high crops
+  or bushes, the real wind at 2 m is probably weaker than in the table.
+- **Only the step from 10 m to 2 m is calculated for your ground.** The model's wind at 10 m belongs to the ground of its own
+  grid cell, about 3 km wide in HRRR and 12.5 km in NLDAS-2. If the site is more sheltered or more open than its
+  surroundings, the wind can still be far off.
 - **There is no name for forest or a town,** and numbers above 0.5 are refused. Between trees or buildings, the wind at
   2 m depends on the place and cannot be calculated from the wind at 10 m. Use a measurement there.
 - **Wind from a station is not changed.** It has to be measured at 2 m.
@@ -173,8 +178,11 @@ source = "hrrr"
 source = "hrrr"
 ```
 
+Without a `metfile`, name a source for every other parameter too. One that is missing gets `"met"`, and the run stops.
+
 NLDAS-2 stays the default. Both were compared with the wind at 10 m that was measured at the seven SURFRAD stations of
-NOAA, in 2,023 hours on 37 days from 2021 to 2024:
+NOAA, on 37 days from 2021 to 2024. The table has the differences from the measured wind: the root mean square in m/s, and the
+average as a share of the measured average. All stations together have 2,023 hours.
 
 | Station                    | Measured, m/s | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
 |----------------------------|---------------|------------------------|---------------------------|---------------|------------------|

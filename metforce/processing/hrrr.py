@@ -1,4 +1,4 @@
-"""Longwave from the sky and wind as the HRRR weather model gives them, clouds included."""
+"""Wind, and longwave from the sky with its clouds, from the HRRR weather model."""
 
 from __future__ import annotations
 
@@ -43,14 +43,19 @@ def _value(cache: air.Cache, point: air.GridPoint, field, hour: pd.Timestamp) ->
 
 def hourly_values(names: list[str], hours: pd.DatetimeIndex, latitude: float, longitude: float, cache_folder) -> pd.DataFrame:
     """The fields of these parameters at whole UTC hours and the nearest grid point. An hour is never filled in."""
-    what = " and ".join(dict.fromkeys("longwave" if name == LONGWAVE else "wind" for name in names))
-    other = f'Name another source under {" and ".join(f"[parameters.{name}]" for name in names)}, such as "nldas2".'
+    def other(names):
+        return f'Name another source under {" and ".join(f"[parameters.{name}]" for name in names)}, such as "nldas2".'
+
+    groups = {}
+    for name in names:
+        groups.setdefault("longwave" if name == LONGWAVE else "wind", []).append(name)
+    what = " and ".join(groups)
     try:
         point = air.grid_point(latitude, longitude)
     except air.AirError as error:
-        raise air.AirError(f"{error} {other}") from None
+        raise air.AirError(f"{error} {other(names)}") from None
     if hours[0] < FIRST_HOUR:
-        raise air.AirError(f"metforce has HRRR {what} from {air.utc(FIRST_HOUR)} on, and this run starts before it. {other}")
+        raise air.AirError(f"metforce has HRRR {what} from {air.utc(FIRST_HOUR)} on, and this run starts before it. {other(names)}")
     air.tile_codec()
     cache = air.Cache(cache_folder)
     logger.info(f"Reading HRRR {what} for {len(hours)} hours, {point.distance_m / 1000:.1f} km from the site")
@@ -63,11 +68,13 @@ def hourly_values(names: list[str], hours: pd.DatetimeIndex, latitude: float, lo
         raise air.AirError(f"Cannot keep HRRR downloads in {cache_folder}. {error}") from error
     finally:
         cache.close()
-    missing = [air.utc(hour) for hour in hours[values.isna().any(axis=1)]]
-    if missing:
-        more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
-        raise air.AirError(f"HRRR has no {what} for {len(missing)} of {len(hours)} hours: "
-                           f"{', '.join(missing[:10])}{more}. {other}")
+    for group, members in groups.items():
+        read = values[[field[1] for field in FIELDS[members[0]]]]
+        missing = [air.utc(hour) for hour in hours[read.isna().any(axis=1)]]
+        if missing:
+            more = f" and {len(missing) - 10} more" if len(missing) > 10 else ""
+            raise air.AirError(f"HRRR has no {group} for {len(missing)} of {len(hours)} hours: "
+                               f"{', '.join(missing[:10])}{more}. {other(members)}")
     if "UGRD" in values:
         # HRRR's wind follows its grid, which is turned against true north.
         turn, along_x, along_y = np.radians(air.grid_north(point.longitude)), values["UGRD"], values["VGRD"]

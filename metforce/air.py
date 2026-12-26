@@ -29,6 +29,7 @@ GRIB = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com"
 GRIB_DECODE_LOCK = Lock()
 LEVELS = (1013.2, *range(1000, 49, -25))
 RADIUS_M = 6371229
+GRID_PARALLEL, GRID_MERIDIAN = 38.5, -97.5  # HRRR's map, in degrees
 GRAVITY = 9.80665
 COLUMNS = ("height_m", "pressure_hpa", "temperature_k", "relative_humidity_percent")
 NC_COLUMNS = (
@@ -88,7 +89,7 @@ class GridPoint:
 
 def grid_north(longitude: float) -> float:
     """Direction of HRRR's grid north, in degrees clockwise from true north. HRRR gives its wind along the grid."""
-    return math.sin(math.radians(38.5)) * (longitude + 97.5)
+    return math.sin(math.radians(GRID_PARALLEL)) * (longitude - GRID_MERIDIAN)
 
 
 def grid_point(latitude: float, longitude: float) -> GridPoint:
@@ -96,13 +97,13 @@ def grid_point(latitude: float, longitude: float) -> GridPoint:
         raise AirError("The site must be within the HRRR grid for the continental United States.")
 
     # Spherical Lambert conformal conic with both standard parallels at 38.5 N.
-    parallel = math.radians(38.5)
+    parallel = math.radians(GRID_PARALLEL)
     cone = math.sin(parallel)
     factor = RADIUS_M * math.cos(parallel) * math.tan(math.pi / 4 + parallel / 2)**cone / cone
 
     def project(lat, lon):
         radius = factor / math.tan(math.pi / 4 + math.radians(lat) / 2)**cone
-        angle = cone * math.radians(lon + 97.5)
+        angle = cone * math.radians(lon - GRID_MERIDIAN)
         return radius * math.sin(angle), -radius * math.cos(angle)
 
     x0, y0 = project(21.138123, -122.719528)
@@ -113,7 +114,7 @@ def grid_point(latitude: float, longitude: float) -> GridPoint:
     col, row = math.floor(i + 0.5), math.floor(j + 0.5)
     gx, gy = x0 + col * 3000, y0 + row * 3000
     lat = 2 * math.atan((factor / math.hypot(gx, gy))**(1 / cone)) - math.pi / 2
-    lon = math.atan2(gx, -gy) / cone - math.radians(97.5)
+    lon = math.atan2(gx, -gy) / cone + math.radians(GRID_MERIDIAN)
     lat0, lon0 = map(math.radians, (latitude, longitude))
     hav = math.sin((lat - lat0) / 2)**2 + math.cos(lat) * math.cos(lat0) * math.sin((lon - lon0) / 2)**2
     return GridPoint(row, col, math.degrees(lat), math.degrees(lon), 2 * RADIUS_M * math.asin(math.sqrt(hav)))

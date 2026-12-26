@@ -51,8 +51,8 @@ Each data column in the dataset is associated with a specific unit. The followin
 | pressure          | Press             | Millibar (mbar) |
 | temperature       | Temp              | Degrees Celsius (°C) |
 | relative_humidity | RH                | Percent (%) |
-| wind_speed        | WndSpd            | Meters per Second (m/s) |
-| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from north |
+| wind_speed        | WndSpd            | Meters per Second (m/s), at 2 m above the ground |
+| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from true north |
 | visibility        | Vis               | Meters (m) |
 | aerosol           | Aer               | Meters (m) |
 | precipitation     | Precip            | Millimeters (mm) |

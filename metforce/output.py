@@ -307,11 +307,12 @@ def _describe_wind_height(ds: xr.Dataset, parameters: Mapping[str, Any], roughne
 
 def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str, Any]) -> None:
     """Say that a variable is HRRR's own value at the nearest grid point."""
-    wind = cf_var in ("wind_speed", "wind_from_direction")
+    clouds = ", clouds included" if cf_var == _PARAM_TO_CF["downwelling_lwir"] else ""
+    between = "Values between whole hours are on a straight line."
+    if cf_var == "wind_from_direction":
+        between = "Turned from HRRR's grid to true north. Between whole hours, the wind vector is on a straight line."
     comment = " ".join(filter(None, (
-        f"HRRR analysis at the nearest grid point{'' if wind else ', clouds included'}. "
-        "Values between whole hours are on a straight line.",
-        "Turned from HRRR's grid to true north." if cf_var == "wind_from_direction" else None,
+        f"HRRR analysis at the nearest grid point{clouds}. {between}",
         merged_metadata.get("comment"),
     )))
     ds[cf_var].attrs.update({

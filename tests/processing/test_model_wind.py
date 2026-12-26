@@ -64,7 +64,7 @@ def test_speed_is_at_two_meters_and_direction_from_true_north(archive, tmp_path)
 
 @pytest.mark.parametrize("longitude, turn", [(-97.5, 0), (-77.93, 12.18), (-116.02, -11.53)])
 def test_grid_north_is_the_direction_to_the_next_row(longitude, turn):
-    # Measured on the map: from a grid point to the one 3 km up the grid, without the formula for the angle.
+    # Measured on HRRR's map: the direction of a step to the north. The numbers agree with the positions in a real HRRR file.
     here = air.grid_point(38.0, longitude)
     radius, cone = 6371229.0, math.sin(math.radians(38.5))
     factor = radius * math.cos(math.radians(38.5)) * math.tan(math.pi / 4 + math.radians(38.5) / 2)**cone / cone
@@ -108,6 +108,13 @@ def test_an_hour_without_wind_is_named_and_not_filled(archive, tmp_path, value):
         wind(tmp_path)
 
 
+def test_only_the_missing_part_is_named(archive, tmp_path):
+    del archive.stored[archive.url(HOURS[1], "VGRD")]
+    with pytest.raises(air.AirError, match=r"no wind for 1 of 4 hours.*under \[parameters.wind_speed\] and") as error:
+        wind(tmp_path, parameters=WIND | {"downwelling_lwir": {"source": "hrrr"}})
+    assert "longwave" not in str(error.value) and "downwelling_lwir" not in str(error.value)
+
+
 def test_a_date_without_hrrr_is_named(archive, tmp_path):
     with pytest.raises(air.AirError, match="wind from 2016-08-23T14:00:00Z on"):
         wind(tmp_path, pd.date_range("2016-08-23 13:00", periods=2, freq="h"))
@@ -143,7 +150,7 @@ def test_roughness_is_a_number_or_a_name(value, meters):
     assert settings({"wind_roughness": value}).optional.wind_roughness == meters
 
 
-@pytest.mark.parametrize("value", ["forest", "", 0, -0.03, 1.0, 30, True, float("nan"), None])
+@pytest.mark.parametrize("value", ["forest", "", "0.05", 0, -0.03, 1.0, 30, True, float("nan"), None])
 def test_a_roughness_that_cannot_be_used_is_refused(value):
     with pytest.raises(ValueError, match=r'wind_roughness.*"grass"'):
         settings({"wind_roughness": value})
@@ -153,7 +160,7 @@ def test_nothing_changes_without_the_new_settings():
     before = settings()
     assert before.optional.wind_roughness == 0.34
     assert {before.parameters.parameters[name]["source"] for name in WIND} == {"nldas2"}
-    assert speed_at_2m(10.0, 0.34) == 10.0 * np.log(2.0 / 0.34) / np.log(10.0 / 0.34)
+    assert speed_at_2m(10.0, 0.34) == pytest.approx(5.2403, abs=1e-4)
     assert [round(float(speed_at_2m(1.0, value)), 2) for value in GROUND_ROUGHNESS.values()] == [0.85, 0.79, 0.72, 0.65, 0.56, 0.46]
 
 
