@@ -12,6 +12,7 @@ from pandas.tseries.frequencies import to_offset
 
 from metforce.output import create_header, write_met_data
 from metforce.defaults import default_col_names
+from metforce.processing.util import add_date_columns, add_unused_columns
 
 
 # CF name -> (internal parameter name used by write_met_data, unit back-converter)
@@ -42,6 +43,10 @@ _CF_TO_PARAM: dict[str, tuple[str, callable]] = {
         "direct_shortwave",
         lambda a: np.asarray(a, dtype=float),
     ),
+    "surface_direct_downwelling_shortwave_flux_in_air": (
+        "direct_horizontal",
+        lambda a: np.asarray(a, dtype=float),
+    ),  # not in files from before this variable: then calculated from the beam and the zenith angle
     "surface_diffuse_downwelling_shortwave_flux_in_air": (
         "diffuse_shortwave",
         lambda a: np.asarray(a, dtype=float),
@@ -86,30 +91,17 @@ def _met_df_from_dataset(ds: xr.Dataset) -> pd.DataFrame:
     time = _to_naive_utc_index(ds)
     df = pd.DataFrame(index=time)
 
-    # discrete time parts first
-    df["day"] = time.dayofyear
-    df["hour"] = time.hour
-    df["minute"] = time.minute
-
     # mapped variables from CF names → internal names
     for cf_name, (param, back_convert) in _CF_TO_PARAM.items():
         if cf_name in ds.variables:
             vals = ds[cf_name].values
             df[param] = back_convert(vals)
 
-    # current .met requirements for AdH
-    if "visibility" not in df.columns:
-        df["visibility"] = -10.0
-    if "aerosol" not in df.columns:
-        df["aerosol"] = 10.0
-
-    for i in range(1, 8):
-        col = f"CC{i}"
-        if col not in df.columns:
-            df[col] = 0
+    # AdH reads the columns by their position, so the unused ones must be there too
+    df = add_date_columns(add_unused_columns(df))
 
     # Final column order should match legacy writer expectations
-    order = [k for k in default_col_names.keys() if k in df.columns]
+    order = [k for k in (*default_col_names, "direct_horizontal") if k in df.columns]
     return df[order]
 
 

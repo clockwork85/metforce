@@ -67,6 +67,8 @@ def test_nc_to_met_roundtrip(tmp_path: Path):
         "Direct": [200.0,  350.0,  0.0],
         "Diffuse":[100.0,  150.0,  0.0],
         "LWdwn":  [400.0,  410.0,  420.0],
+        "Zenith": [60.0,   50.0,   95.0],    # deg
+        "Azimuth":[150.0,  180.0,  260.0],
     }, index=idx)
 
     meta = {"title": "Roundtrip Site", "latitude": 10.0, "longitude": 20.0, "elevation_m": 123.0}
@@ -96,16 +98,19 @@ def test_nc_to_met_roundtrip(tmp_path: Path):
         "direct_shortwave": legacy_df["Direct"].values,
         "diffuse_shortwave": legacy_df["Diffuse"].values,
         "downwelling_lwir": legacy_df["LWdwn"].values,
+        "zenith": legacy_df["Zenith"].values,
+        "azimuth": legacy_df["Azimuth"].values,
     }, index=idx)
     internal["visibility"] = -10.0
     internal["aerosol"] = 10.0
     for i in range(1, 8):
-        internal[f"cloud{i}"] = 0
+        internal[f"cloud_cover_{i}"] = 0
     internal["day"] = idx.dayofyear
     internal["hour"] = idx.hour
     internal["minute"] = idx.minute
     order = [k for k in default_col_names.keys() if k in internal.columns]
     met_df = internal[order]
+    assert len(order) == 24  # AdH reads the columns by their position.
 
     header = create_header("Roundtrip Site", 10.0, 20.0, 123.0,
                            idx[0].strftime("%Y-%m-%d %H:%M"),

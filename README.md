@@ -49,7 +49,7 @@ Each data column in the dataset is associated with a specific unit. The followin
 | temperature       | Temp              | Degrees Celsius (°C) |
 | relative_humidity | RH                | Percent (%) |
 | wind_speed        | WndSpd            | Meters per Second (m/s) |
-| wind_direction    | WndDir            | Degrees (°) |
+| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from north |
 | visibility        | Vis               | Meters (m) |
 | aerosol           | Aer               | Meters (m) |
 | cloud_cover_1     | CC1               | No Units (-) |
@@ -61,11 +61,24 @@ Each data column in the dataset is associated with a specific unit. The followin
 | cloud_cover_7     | CC7               | No Units (-) |
 | precipitation     | Precip            | Millimeters (mm) |
 | global_shortwave  | Global            | Watts per Square Meter (W/m²) |
-| direct_shortwave  | Direct            | Watts per Square Meter (W/m²) |
+| direct_shortwave  | Direct            | Watts per Square Meter (W/m²) on flat ground |
 | diffuse_shortwave | Diffuse           | Watts per Square Meter (W/m²) |
 | downwelling_lwir  | LWdwn             | Watts per Square Meter (W/m²) |
 | zenith            | Zenith            | Degrees (°) |
 | azimuth           | Azimuth           | Degrees (°) |
+
+**Direct in the `.met` file.** The `.met` file follows AdH, which expects direct sunlight on flat ground and divides it by
+the cosine of `Zenith` itself. So `Global` = `Direct` + `Diffuse`. The NetCDF file has the direct sunlight both ways: on flat
+ground and facing the sun (DNI). Files made between September 23, 2025 and December 26, 2026 can have the value facing the sun
+in the `.met` file. AdH then gets too much sunlight. To correct such a file, multiply `Direct` by the cosine of `Zenith`, and use
+0 when the sun is down. In a correct file `Direct` + `Diffuse` gives `Global`, unless the station measured the parts.
+
+**Wind direction in older files.** Until December 26, 2026, the wind direction taken from NLDAS-2 was where the wind blows to.
+To correct an older file, add 180 degrees and subtract 360 from values of 360 or more. This concerns the NetCDF file too. Directions from a
+station file were always written as measured.
+
+**Converted files.** Until December 26, 2026, a `.met` file converted from NetCDF had no cloud columns. AdH reads the columns by
+their position, so convert such a file again.
 
 **Pressure in older files.** Until the fix of November 27, 2026, pressure taken from NLDAS-2 (GRIB or NetCDF) was written in
 kilopascals (about 100.8) under the `mbar` heading. Station barometer pressure was always written in mbar. To correct an

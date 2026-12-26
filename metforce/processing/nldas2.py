@@ -134,23 +134,13 @@ def get_wind_speed_nldas2(ds: xr.Dataset, lat: float, lon: float, surface_roughn
     return wind_10m * np.log(2.0 / surface_roughness) / np.log(10.0 / surface_roughness)
 
 def get_wind_direction_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
-    """
-    Same direction logic as in grib code.
-    """
+    """Where the wind comes from, in degrees clockwise from north."""
     ue = get_zonal_wind_nldas2(ds, lat, lon)
     vn = get_meridional_wind_nldas2(ds, lat, lon)
 
     if ue == 0 and vn == 0:
         return 0.0
-    import math
-    if ue != 0:
-        wd = np.degrees(math.atan2(ue, vn))
-    else:
-        wd = np.degrees(math.pi/2.0*(vn/abs(vn)))
-
-    if wd < 0:
-        wd += 360.0
-    return wd
+    return float(np.degrees(np.arctan2(-ue, -vn)) % 360.0)
 
 def get_shortwave_radiation_nldas2(ds: xr.Dataset, lat: float, lon: float) -> float:
     """

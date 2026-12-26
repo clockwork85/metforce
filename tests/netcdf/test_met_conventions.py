@@ -1,0 +1,86 @@
+"""The .met file follows AdH: Direct on flat ground, which AdH divides by cos(zenith) itself. WndDir is where the wind comes from."""
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+
+from metforce.converters.nc_to_met import convert_nc_to_met
+from metforce.output import create_header, write_outputs
+from metforce.processing.grib import get_wind_direction
+from metforce.processing.nldas2 import get_wind_direction_nldas2
+
+ZENITH = [60.0, 80.0, 88.9, 95.0]
+BEAM = [800.0, 500.0, 200.0, 30.0]
+DIFFUSE = [100.0, 60.0, 5.0, 0.0]
+
+
+def weather():
+    time = pd.date_range("2022-10-18 13:00", periods=4, freq="h")
+    flat = np.array(BEAM) * np.cos(np.radians(ZENITH)).clip(min=0)
+    return pd.DataFrame({
+        "day": time.dayofyear, "hour": time.hour, "minute": 0, "pressure": 1010.0, "temperature": 15.0,
+        "relative_humidity": 50.0, "wind_speed": 2.0, "wind_direction": [350.0, 10.0, 90.0, 180.0],
+        "visibility": -9.9, "aerosol": 10.0, "precipitation": 0.0, **{f"cloud_cover_{i}": 0.0 for i in range(1, 8)},
+        "global_shortwave": flat + DIFFUSE, "direct_shortwave": BEAM, "diffuse_shortwave": DIFFUSE,
+        "downwelling_lwir": 300.0, "zenith": ZENITH, "azimuth": 200.0,
+    }, index=time)
+
+
+def read_met(path):
+    lines = path.read_text().splitlines()
+    return pd.DataFrame([[float(x) for x in line.split()] for line in lines[5:]], columns=lines[3].split())
+
+
+def adh_beam(met):
+    """The conversion in tools/tc_eval_met_data.c of AdH."""
+    return (met.Direct / np.cos(np.radians(met.Zenith))).where(met.Zenith < 89, 0).clip(upper=1367)
+
+
+@pytest.fixture
+def files(tmp_path):
+    frame = weather()
+    before = frame.copy()
+    header = create_header("Site", 32.0, -90.0, 55.0, "2022-10-18 13:00", "2022-10-18 16:00", "1h")
+    write_outputs(frame, outfile_met=tmp_path / "run.met", outfile_nc=tmp_path / "run.nc", output_format="both",
+                  header=header, parameters={}, netcdf_meta={"latitude": 32.0, "longitude": -90.0, "elevation": 55.0})
+    pd.testing.assert_frame_equal(frame, before)
+    return tmp_path
+
+
+def test_met_direct_is_on_flat_ground(files):
+    met = read_met(files / "run.met")
+    assert (met.Direct + met.Diffuse).to_numpy() == pytest.approx(met.Global.to_numpy(), abs=0.011)
+    assert met.Direct.iloc[0] == 400 and met.Direct.iloc[3] == 0
+    assert adh_beam(met).to_numpy() == pytest.approx([800, 500, 200, 0], rel=2e-3)
+
+
+def test_netcdf_keeps_the_beam_and_converts_to_the_same_met_file(files):
+    with xr.open_dataset(files / "run.nc") as ds:
+        assert ds["surface_direct_along_beam_shortwave_flux_in_air"].values == pytest.approx(BEAM)
+        assert ds["wind_from_direction"].values == pytest.approx([350, 10, 90, 180])
+    converted = read_met(convert_nc_to_met(files / "run.nc", files / "converted.met"))
+    pd.testing.assert_frame_equal(converted, read_met(files / "run.met"))
+
+
+def test_direct_without_the_sun_angle_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="zenith"):
+        write_outputs(weather().drop(columns="zenith"), outfile_met=tmp_path / "run.met", outfile_nc=None, header="", parameters={})
+    assert not (tmp_path / "run.met").exists()
+
+
+@pytest.mark.parametrize(("east", "north", "comes_from"), [
+    (0, -3, 0), (-3, 0, 90), (0, 3, 180), (3, 0, 270), (2, 2, 225), (-2, 2, 135), (0, 0, 0),
+])
+def test_wind_direction_is_where_the_wind_comes_from(monkeypatch, east, north, comes_from):
+    ds = xr.Dataset({name: (("lat", "lon"), [[float(value)]]) for name, value in (("Wind_E", east), ("Wind_N", north))},
+                    coords={"lat": [32.0], "lon": [-90.0]})
+    assert get_wind_direction_nldas2(ds, 32.0, -90.0) == pytest.approx(comes_from)
+    monkeypatch.setattr("metforce.processing.grib.get_zonal_wind_speed_grib", lambda *_: east)
+    monkeypatch.setattr("metforce.processing.grib.get_meridional_wind_speed_grib", lambda *_: north)
+    assert get_wind_direction([], 32.0, -90.0) == pytest.approx(comes_from)
+
+
+def test_older_netcdf_without_direct_on_flat_ground_still_converts(files):
+    with xr.open_dataset(files / "run.nc") as ds:
+        ds.drop_vars("surface_direct_downwelling_shortwave_flux_in_air").to_netcdf(files / "older.nc")
+    pd.testing.assert_frame_equal(read_met(convert_nc_to_met(files / "older.nc")), read_met(files / "run.met"))

@@ -79,7 +79,7 @@ Relative humidity uses `relative_humidity` and is stored as a dimensionless frac
 
 Precipitation uses `precipitation_amount` in kilograms per square meter, which happens to be numerically equivalent to millimeters of water. This reflects the accumulation over the time interval rather than an instantaneous rate.
 
-Solar radiation variables have particularly precise standard names. Global horizontal irradiance uses `surface_downwelling_shortwave_flux_in_air`, direct normal irradiance (DNI) uses `surface_direct_along_beam_shortwave_flux_in_air`, and diffuse horizontal irradiance uses `surface_diffuse_downwelling_shortwave_flux_in_air`. The verbosity of these names reflects the need to be absolutely precise about what component of solar radiation is being measured and in what orientation.
+Solar radiation variables have particularly precise standard names. Global horizontal irradiance uses `surface_downwelling_shortwave_flux_in_air`, direct normal irradiance (DNI) uses `surface_direct_along_beam_shortwave_flux_in_air`, the part of it that falls on flat ground uses `surface_direct_downwelling_shortwave_flux_in_air`, and diffuse horizontal irradiance uses `surface_diffuse_downwelling_shortwave_flux_in_air`. The verbosity of these names reflects the need to be absolutely precise about what component of solar radiation is being measured and in what orientation.
 
 ### Global Attributes: File-Level Metadata
 

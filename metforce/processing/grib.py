@@ -83,15 +83,9 @@ def get_wind_direction(gid_list: List, latitude: float, longitude: float) -> flo
 
     if zonal_wind_speed == 0 and meridional_wind_speed == 0:
         return 0
-    elif zonal_wind_speed != 0:
-        wind_direction = np.degrees(np.arctan2(zonal_wind_speed, meridional_wind_speed))
-    else:
-        wind_direction = np.degrees(np.pi/2.0*(meridional_wind_speed/np.abs(meridional_wind_speed)))
 
-    if wind_direction < 0:
-        wind_direction = wind_direction + 360.0
-
-    return wind_direction
+    # Where the wind comes from, in degrees clockwise from north
+    return np.degrees(np.arctan2(-zonal_wind_speed, -meridional_wind_speed)) % 360.0
 
 def get_shortwave_radiation(gid_list: List, latitude: float, longitude: float) -> float:
     gid = gid_list[GID.SW_RADIATION_FLUX_DOWNWARDS.value]

@@ -13,6 +13,11 @@ def _clearsky(times: pd.DatetimeIndex, latitude: float, longitude: float, elevat
     cs = loc.get_clearsky(times, model="ineichen", perez_enhancement=True)
     return cs["ghi"].astype(float), cs["dni"].astype(float)
 
+def direct_on_flat_ground(beam: pd.Series, zenith: pd.Series) -> pd.Series:
+    """The part of the direct beam (DNI) that falls on flat ground. Zero when the sun is not up."""
+    return beam * np.cos(np.radians(zenith)).where(zenith < 90.0, 0.0)
+
+
 def decompose_shortwave(
     ghi: pd.Series,
     zenith: pd.Series,
