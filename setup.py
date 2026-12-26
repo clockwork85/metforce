@@ -16,5 +16,6 @@ setup(
     author_email='author@gmail.com',
     description='Description of my package',
     packages=find_packages(),
+    python_requires='>=3.12',
     install_requires=install_reqs,
 )
