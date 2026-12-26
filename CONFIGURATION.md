@@ -1,6 +1,6 @@
 ## Configuration
 
-Configuration of MetForce is done through a `toml` file. Below is a description of how to set it up:
+Configuration of MetForce is done through a `toml` file. Below is a description of how to set it up. The blocks show single settings and do not form one file. `config/test_met.toml` is a complete example.
 
 ### Required Parameters
 
@@ -27,31 +27,40 @@ This section sets up additional optional information.
 
 - `outfile` : Name of the output file. Default is `test.met`.
 - `metfile` : Path to the input meteorological station data file. No default value.
-- `metstation_freq` : Desired frequency of the meteorological data. Uses [pandas offset aliases](https://pandas.pydata.org/pandas-docs/stable/user_guide/timeseries.html#timeseries-offset-aliases). No default value.
+- `metstation_freq` : Time step of the station file. Uses [pandas offset aliases](https://pandas.pydata.org/pandas-docs/stable/user_guide/timeseries.html#timeseries-offset-aliases). Default is `5min`.
 - `location_name` : Name of the location. No default value.
-- `tmp_grib_folder` : Path to store temporary grib files. Default is `~/tmp_grib_folder`.
-- `cleanup_folder` : If `true`, the weather files are downloaded into a temporary folder inside `tmp_grib_folder`, and that folder is removed when they have been read or the run fails. Other files in `tmp_grib_folder` are kept, and files of earlier runs are not used. Default is `false`, which keeps the downloads so that the next run can use them.
-- `freq` : Desired frequency of the output data. Default is `1H`.
-- `pull_grib` : If `true`, the grib data is pulled automatically. Default is `true`.
+- `tmp_grib_folder` : Folder for the downloaded NLDAS-2 files. HRRR downloads go to a folder beside it, with `-hrrr` added to its name. Default is `~/tmp_grib_folder`.
+- `cleanup_folder` : If `true`, the NLDAS-2 files are downloaded into a temporary folder inside `tmp_grib_folder`, and that folder is removed when they have been read or the run fails. Other files in `tmp_grib_folder` are kept, and files of earlier runs are not used. Default is `false`, which keeps the downloads so that the next run can use them. HRRR downloads are always kept.
+- `freq` : Desired frequency of the output data. Default is `1h`.
+- `pull_nldas2` : If `true`, NLDAS-2 files are downloaded for every parameter with `source = "nldas2"`. Default is `false`, and a run that needs NLDAS-2 then stops.
 - `interp_method` : Desired method for interpolation. Default is `time`. You can use any of the [pandas interpolation methods](https://pandas.pydata.org/pandas-docs/stable/reference/api/pandas.DataFrame.interpolate.html#pandas.DataFrame.interpolate).
 
 ```toml
 [optional]
 outfile = "test.met"
-metfile = "data/Yuma_Testing.xlsx"
-metstation_freq = "5T"
-location_name = "Yuma Providing Grounds"
+metfile = "data/my_station.xlsx"
+metstation_freq = "5min"
+location_name = "My station"
 tmp_grib_folder = "~/tmp_grib_folder"
 cleanup_folder = false
-freq = "1H"
-pull_grib = true
+freq = "1h"
+pull_nldas2 = true
 interp_method = "time"
 ```
 
 ### Parameters Configuration
 This section configures the data sources for each parameter.
 
-Each parameter has a `source` option that can be set to `grib`, `met`, `pvlib`, `hrrr` (for `downwelling_lwir` only), `derived` a function of another column (i.e. global_80%, global_20%), or a custom source.
+Each parameter has a `source` option:
+
+- `nldas2` : `pressure`, `temperature`, `relative_humidity`, `wind_speed`, `wind_direction`, `precipitation`, `global_shortwave` and `downwelling_lwir`.
+- `met` : A column of the station file.
+- `hrrr` : `downwelling_lwir` only.
+- `pvlib` : `zenith` and `azimuth`.
+- `pvlib_dirindex`, `pvlib_dirint`, `pvlib_disc` or `pvlib_erbs` : `direct_shortwave` and `diffuse_shortwave`, calculated from `global_shortwave`. Give both the same source.
+- `global_80%` for `direct_shortwave` with `global_20%` for `diffuse_shortwave` : A fixed split of the horizontal irradiance. The percentage of `direct_shortwave` decides both. The direct part is then converted to direct normal irradiance.
+
+A station file must have `global_shortwave`, `direct_shortwave` and `diffuse_shortwave`, all three with `source = "met"`. Its direct shortwave is used as direct normal irradiance.
 
 Each parameter also has an optional `key` option which can be used to override the default column name.
 
@@ -60,7 +69,7 @@ Each parameter also has an optional `key` option which can be used to override t
 source = "met"
 
 [parameters.temperature]
-source = "grib"
+source = "nldas2"
 ```
 
 ## Default Settings
@@ -71,47 +80,47 @@ If an optional argument is not provided, these are the defaults:
 |-----------------|---------------------|
 | outfile         | "test.met"          |
 | metfile         | None                |
-| header          | None                |
+| metstation_freq | "5min"              |
 | tmp_grib_folder | "~/tmp_grib_folder" |
 | cleanup_folder  | False               |
-| freq            | "1H"                |
-| pull_grib       | True                |
+| freq            | "1h"                |
+| pull_nldas2     | False               |
 | interp_method   | "time"              |
 
 These are the default data sources for each parameter if you leave something under parameters blank.
 Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
 
-| Parameter         | Default Source |
-|-------------------|----------------|
-| pressure          | "met"          |
-| temperature       | "met"          |
-| relative_humidity | "met"          |
-| wind_speed        | "met"          |
-| wind_direction    | "met"          |
-| precipitation     | "met"          |
-| global_shortwave  | "met"          |
-| diffuse_shortwave | "global_20%"   |
-| direct_shortwave  | "global_80%"   |
-| downwelling_lwir  | "met"          |
-| zenith            | "pvlib"        |
-| azimuth           | "pvlib"        |
+| Parameter         | Default Source   |
+|-------------------|------------------|
+| pressure          | "met"            |
+| temperature       | "met"            |
+| relative_humidity | "met"            |
+| wind_speed        | "met"            |
+| wind_direction    | "met"            |
+| precipitation     | "met"            |
+| global_shortwave  | "met"            |
+| diffuse_shortwave | "pvlib_dirindex" |
+| direct_shortwave  | "pvlib_dirindex" |
+| downwelling_lwir  | "met"            |
+| zenith            | "pvlib"          |
+| azimuth           | "pvlib"          |
 
-This is the default NLDAS GRIB configuration:
+These are the default sources without a `metfile` and without a `[parameters]` section. NLDAS-2 also needs `pull_nldas2 = true`:
 
-| Parameter         | Source       |
-|-------------------|--------------|
-| pressure          | "grib"       |
-| temperature       | "grib"       |
-| relative_humidity | "grib"       |
-| wind_speed        | "grib"       |
-| wind_direction    | "grib"       |
-| precipitation     | "grib"       |
-| global_shortwave  | "grib"       |
-| diffuse_shortwave | "global_20%" |
-| direct_shortwave  | "global_80%" |
-| downwelling_lwir  | "hrrr"       |
-| zenith            | "pvlib"      |
-| azimuth           | "pvlib"      |
+| Parameter         | Source           |
+|-------------------|------------------|
+| pressure          | "nldas2"         |
+| temperature       | "nldas2"         |
+| relative_humidity | "nldas2"         |
+| wind_speed        | "nldas2"         |
+| wind_direction    | "nldas2"         |
+| precipitation     | "nldas2"         |
+| global_shortwave  | "nldas2"         |
+| diffuse_shortwave | "pvlib_dirindex" |
+| direct_shortwave  | "pvlib_dirindex" |
+| downwelling_lwir  | "hrrr"           |
+| zenith            | "pvlib"          |
+| azimuth           | "pvlib"          |
 
 ### Longwave From the Sky
 
