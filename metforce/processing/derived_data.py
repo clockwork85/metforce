@@ -54,6 +54,9 @@ def process_global_data(
         return None
 
     logger.debug(f"Derived shortwave parameters requested: {global_parameters=}")
+    if global_parameters == ["diffuse_shortwave"] and parameters["diffuse_shortwave"]["source"].startswith("global"):
+        raise ValueError("A fixed split sets diffuse_shortwave from the source of direct_shortwave. "
+                         "Beside a measured direct_shortwave, give diffuse_shortwave a pvlib source or \"met\".")
 
     # Grab the base GHI series
     shortwave_src = parameters["global_shortwave"]["source"]
@@ -97,11 +100,12 @@ def process_global_data(
                 # need zenith to go from BHI to DNI
                 zenith = dataframes[parameters["zenith"]["source"]]["zenith"]
                 ghi_aligned, zenith_aligned = ghi.align(zenith, join="inner")
-                cosz = np.cos(np.radians(zenith_aligned.clip(upper=90.0))).clip(lower=0.0)
+                # Exactly zero without sun: the cosine of 90 degrees is not, and would be divided by.
+                cosz = np.cos(np.radians(zenith_aligned)).mask(zenith_aligned >= 90.0, 0.0)
 
                 # BHI = f * GHI; DNI = BHI / cosz (with safe handling at night)
-                bhi = (fraction * ghi_aligned).clip(lower=0.0)
-                dni = (bhi.where(cosz > 0.0, 0.0) / cosz.where(cosz > 0.0, 1.0)).clip(lower=0.0)
+                bhi = (fraction * ghi_aligned).mask(cosz == 0.0, 0.0).clip(lower=0.0)
+                dni = (bhi / cosz.mask(cosz == 0.0, 1.0)).clip(lower=0.0)
                 dhi = (ghi_aligned - bhi).clip(lower=0.0)
 
                 derived.update({
@@ -117,7 +121,7 @@ def process_global_data(
                 fraction = parameters[param]["fraction"]
 
                 ghi_aligned, zenith_aligned = ghi.align(zenith, join="inner")
-                cosz = np.cos(np.radians(zenith_aligned.clip(upper=90.0))).clip(lower=0.0)
+                cosz = np.cos(np.radians(zenith_aligned)).mask(zenith_aligned >= 90.0, 0.0)
 
                 bhi = (ghi_aligned * fraction * cosz).clip(lower=0.0)
                 dni = (bhi.where(cosz > 0.0, 0.0) / cosz.where(cosz > 0.0, 1.0)).clip(
@@ -184,8 +188,9 @@ def process_global_data(
             f"Built global shortwave dataframe with columns {list(global_df.columns)}"
     )
 
-    parameters["direct_shortwave"]["source"] = "global"
-    parameters["diffuse_shortwave"]["source"] = "global"
+    # A part that the station measured keeps its own source, even where the split also gave that part.
+    for param in global_parameters:
+        parameters[param]["source"] = "global"
 
     return global_df
 
@@ -260,7 +265,11 @@ def process_brunt_data(parameters: Parameters, date_range: pd.DatetimeIndex,
 
 def calculate_dlr_brunt(temp_celsius: pd.Series, relative_humidity: pd.Series) -> pd.Series:
     """
-    Calculates downwelling longwave radiation (DLR) using the Brunt equation.
+    Calculates downwelling longwave radiation (DLR) of a clear sky using the Brunt equation.
+
+    The sky's emissivity is 0.618 + 0.056 sqrt(e), with the vapor pressure e in hPa. Brunt (1932)
+    had 0.52 and 0.065. Li, Jiang and Coimbra (2017), Solar Energy 144, 40-48, refitted both to
+    seven stations in the United States. Clouds add longwave that this equation does not have.
 
     Parameters
     ----------
@@ -278,6 +287,6 @@ def calculate_dlr_brunt(temp_celsius: pd.Series, relative_humidity: pd.Series) -
     temp_kelvin = temp_celsius + 273.15
     saturation_vapor_pressure = 6.11 * np.exp(5420 * (1/273.15 - 1/temp_kelvin))
     vapor_pressure = saturation_vapor_pressure * relative_humidity / 100
-    emissivity = 0.785 - 0.00246 * temp_kelvin + 0.0000129 * temp_kelvin**2
-    effective_emissivity = emissivity + 0.0224 * np.sqrt(vapor_pressure)
-    return effective_emissivity * stefan_boltzmann_constant * temp_kelvin**4
+    # Above about 46 hPa the fit passes 1. It stops there, at a black body of the air temperature.
+    emissivity = np.minimum(0.618 + 0.056 * np.sqrt(vapor_pressure), 1.0)
+    return emissivity * stefan_boltzmann_constant * temp_kelvin**4

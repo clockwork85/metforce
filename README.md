@@ -34,7 +34,7 @@ All these data sources and their specifics are controlled using a `.toml` config
 
 ## Radiation Estimation
 
-Without a station file, Direct and Diffuse Shortwave Radiation are by default calculated from the Global Radiation with the `dirindex` method of pvlib. A station file must supply all three. [CONFIGURATION.md](CONFIGURATION.md) lists the other methods.
+Direct and Diffuse Shortwave Radiation are by default calculated from the Global Radiation with the `dirindex` method of pvlib. Measurements of a station can be used instead. [CONFIGURATION.md](CONFIGURATION.md) lists the other methods.
 
 ## Data Columns and Units
 

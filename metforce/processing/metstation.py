@@ -57,10 +57,10 @@ def process_metstation_data(parameters: Parameters, metdata: Optional[pd.DataFra
             logger.trace(f"{metdata[:10]=}")
             logger.trace(f"{metdata[-10:]=}")
         metstation_df = build_metstation_df(met_key, metdata, date_range)
-        # Getting rid of negative global irradiance values from the instrument
-        metstation_df.loc[metstation_df['global_shortwave'] < 0, 'global_shortwave'] = 0.0
-        metstation_df.loc[metstation_df['direct_shortwave'] < 0, 'direct_shortwave'] = 0.0
-        metstation_df.loc[metstation_df['diffuse_shortwave'] < 0, 'diffuse_shortwave'] = 0.0
+        # Getting rid of negative irradiance values from the instruments the station has
+        for column in ('global_shortwave', 'direct_shortwave', 'diffuse_shortwave'):
+            if column in metstation_df:
+                metstation_df.loc[metstation_df[column] < 0, column] = 0.0
 
         logger.trace(f"{metstation_df[:10]=}")
         logger.trace(f"{metstation_df[-10:]=}")
