@@ -56,11 +56,12 @@ Each parameter has a `source` option:
 - `nldas2` : `pressure`, `temperature`, `relative_humidity`, `wind_speed`, `wind_direction`, `precipitation`, `global_shortwave` and `downwelling_lwir`.
 - `met` : A column of the station file.
 - `hrrr` : `downwelling_lwir` only.
+- `brunt` : `downwelling_lwir` of a clear sky, calculated from `temperature` and `relative_humidity`. The longwave of clouds is not included.
 - `pvlib` : `zenith` and `azimuth`.
-- `pvlib_dirindex`, `pvlib_dirint`, `pvlib_disc` or `pvlib_erbs` : `direct_shortwave` and `diffuse_shortwave`, calculated from `global_shortwave`. Give both the same source.
-- `global_80%` for `direct_shortwave` with `global_20%` for `diffuse_shortwave` : A fixed split of the horizontal irradiance. The percentage of `direct_shortwave` decides both. The direct part is then converted to direct normal irradiance.
+- `pvlib_dirindex`, `pvlib_dirint`, `pvlib_disc` or `pvlib_erbs` : `direct_shortwave` and `diffuse_shortwave`, calculated from `global_shortwave`. Give both the same source unless the station measured one of them.
+- `global_80%` for `direct_shortwave` with `global_20%` for `diffuse_shortwave` : A fixed split of the horizontal irradiance. The percentage of `direct_shortwave` decides both. The direct part is then converted to direct normal irradiance. This split does not work beside a measured direct part.
 
-A station file must have `global_shortwave`, `direct_shortwave` and `diffuse_shortwave`, all three with `source = "met"`. Its direct shortwave is used as direct normal irradiance.
+Of the three shortwave columns, a station file needs only `global_shortwave` with the default settings, which calculate the direct and diffuse parts. If the station measured a part, give that part `source = "met"` to use it. A measured direct part is used as direct normal irradiance. Averages below zero become zero. A measured part and a calculated part do not have to add up to the measured total.
 
 Each parameter also has an optional `key` option which can be used to override the default column name.
 
