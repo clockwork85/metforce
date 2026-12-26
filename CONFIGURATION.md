@@ -160,8 +160,8 @@ Your own value can be from 0.0001 to 0.5.
 - **The last three rows are rough values.** The calculation is made for plants that are much lower than 2 m. Among high crops
   or bushes, the real wind at 2 m is probably weaker than in the table.
 - **Only the step from 10 m to 2 m is calculated for your ground.** The model's wind at 10 m belongs to the ground of its own
-  grid cell, about 3 km wide in HRRR and 12.5 km in NLDAS-2. If the site is more sheltered or more open than its
-  surroundings, the wind can still be far off.
+  grid cell. That is about 3 km wide in HRRR. NLDAS-2 has points every 12.5 km, but takes its wind from a model with 32 km
+  cells. If the site is more sheltered or more open than its surroundings, the wind can still be far off.
 - **There is no name for forest or a town,** and numbers above 0.5 are refused. Between trees or buildings, the wind at
   2 m depends on the place and cannot be calculated from the wind at 10 m. Use a measurement there.
 - **Wind from a station is not changed.** It has to be measured at 2 m.
@@ -178,7 +178,8 @@ source = "hrrr"
 source = "hrrr"
 ```
 
-Without a `metfile`, name a source for every other parameter too. One that is missing gets `"met"`, and the run stops.
+Without a `metfile`, name a source for the other weather parameters too. A missing one, such as `temperature`, gets `"met"`,
+and the run stops.
 
 NLDAS-2 stays the default. Both were compared with the wind at 10 m that was measured at the seven SURFRAD stations of
 NOAA, on 37 days from 2021 to 2024. The table has the differences from the measured wind: the root mean square in m/s, and the
