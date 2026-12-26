@@ -1,9 +1,6 @@
 name: metforce
 channels:
   - conda-forge
-  - defaults
 dependencies:
-  - python=3.9
-  - eccodes
+  - python=3.12
   - pip
-prefix: /Users/rdgslmdb/anaconda3/envs/metforce

@@ -137,10 +137,20 @@ with its clouds. It is the default when there is no `metfile`. A station's own
 measurement stays the default when there is one. For NLDAS-2, write
 `source = "nldas2"`.
 
-HRRR has a new value every hour. NLDAS-2 longwave changes only every 3 hours. At
-one station in Mississippi (October 11 to November 5, 2022, 624 hours), the
-root mean square difference from the measurement was 10.5 W/m² for HRRR and 17.2
-for NLDAS-2 in clear hours, and 23.0 and 21.6 in cloudy hours.
+HRRR has a new value every hour. NLDAS-2 longwave changes only every 3 hours.
+Both were compared with measurements at the seven SURFRAD stations of NOAA, on
+every tenth day from 2021 to 2024. Differences from the measurement in W/m², where
+a clear hour has at most 5% cloud in HRRR:
+
+| Hours            | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
+|------------------|------------------------|---------------------------|---------------|------------------|
+| Clear (3,661)    | 19.4                   | 24.1                      | -11.5         | -6.9             |
+| Cloudy (4,425)   | 24.7                   | 27.9                      | -9.2          | -8.5             |
+
+HRRR had the smaller root mean square in clear hours at all seven stations, and in
+cloudy hours at six. Its average is too low, in clear hours by more than that of
+NLDAS-2. All stations are in the continental United States, none of them on the
+Gulf coast. If a station near the site measured longwave, use its values instead.
 
 With a `freq` below one hour, values between whole hours lie on a straight line.
 HRRR covers the continental United States. Its files have longwave from August 23,

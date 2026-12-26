@@ -4,7 +4,9 @@ Below are the detailed instructions for installing and running MetForce.
 
 ## Requirements
 
-- [Anaconda](https://www.anaconda.com/products/distribution) or [Miniconda](https://docs.conda.io/en/latest/miniconda.html)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) or [Miniconda](https://docs.conda.io/en/latest/miniconda.html)
+
+MetForce needs Python 3.12 or newer. Both ways below bring their own.
 
 ## Step 1: Clone the Repository
 
@@ -20,31 +22,37 @@ Then navigate into the repository:
 cd metforce
 ```
 
-## Step 2: Create and Activate the Conda Environment
+## Step 2: Create the Environment and Install the Packages
 
-Create a new conda environment from the provided environment file:
+With uv:
+
+```bash
+uv venv --python 3.12
+source .venv/bin/activate
+uv pip install -r requirements.txt
+```
+
+With conda:
 
 ```bash
 conda env create -f environment.yml
-```
-
-Activate the new environment:
-
-```bash
 conda activate metforce
+pip install -r requirements.txt
 ```
 
-## Step 3: Install Packages with pip
+In a new terminal, activate the environment again before you run MetForce.
 
-Use pip to install the remaining packages and metforce itself:
+After a `git pull`, repeat the last command. It adds packages that a new version needs.
+
+## Step 3: Check the Installation
 
 ```bash
-pip install .
+python metforce.py --help
 ```
 
-This command installs the `metforce` package and all of its dependencies.
+This prints the options. An error that names a missing module means that the environment is not active or that Step 2 did not finish.
 
-For longwave from HRRR, the default without a weather station, and for hourly HRRR air profiles, run `pip install numcodecs==0.12.1`. The full GRIB fallback also needs the `eccodes` Python package and library.
+To run the tests, also install `pytest` and `pytest-mock`, then run `python -m pytest`.
 
 ## Usage
 See the [README.md](README.md) file for usage instructions.
