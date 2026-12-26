@@ -14,7 +14,7 @@ from metforce.logger_config import logger
 
 PARAMETER = "downwelling_lwir"
 FIRST_HOUR = pd.Timestamp("2016-08-23 14:00")  # older HRRR files have no longwave
-OTHER_SOURCE = f'Name another source under [parameters.{PARAMETER}], such as "nldas2" or "brunt".'
+OTHER_SOURCE = f'Name another source under [parameters.{PARAMETER}], such as "nldas2".'
 
 
 def _longwave(cache: air.Cache, point: air.GridPoint, hour: pd.Timestamp) -> float:

@@ -117,7 +117,7 @@ def test_an_hour_without_a_value_is_named_and_not_filled(archive, tmp_path, valu
     with pytest.raises(air.AirError) as error:
         longwave(tmp_path)
     assert "1 of 4 hours: 2022-10-13T01:00:00Z." in str(error.value)
-    assert 'such as "nldas2"' in str(error.value)
+    assert 'such as "nldas2".' in str(error.value)
     assert any(url.endswith("hrrr.t01z.wrfprsf00.grib2.idx") for url in calls)
 
 
@@ -141,7 +141,7 @@ def test_the_full_file_is_used_when_a_tile_is_missing(archive, tmp_path, monkeyp
 def test_a_site_or_date_without_hrrr_stops_before_any_download(archive, tmp_path, site, rows, reason):
     with pytest.raises(air.AirError, match=reason) as error:
         longwave(tmp_path, rows, site=site)
-    assert 'such as "nldas2"' in str(error.value)
+    assert 'such as "nldas2".' in str(error.value)
     assert archive[2] == []
 
 
