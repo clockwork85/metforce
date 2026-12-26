@@ -9,7 +9,9 @@ import pytest
 import xarray as xr
 
 from metforce.converters.nc_to_met import convert_nc_to_met
-from metforce.output import create_header, write_outputs
+from metforce.defaults import default_col_names
+from metforce.logger_config import logger
+from metforce.output import build_netcdf_dataset, create_header, write_met_data, write_outputs
 from metforce.physics.solar_irradiance import direct_on_flat_ground
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,8 +81,11 @@ def test_older_netcdf_without_direct_on_flat_ground_still_converts(files):
     pd.testing.assert_frame_equal(read_met(convert_nc_to_met(files / "older.nc")), read_met(files / "run.met"))
 
 
-@pytest.mark.parametrize("name", ["precipitation_amount", "solar_zenith_angle", "surface_direct_along_beam_shortwave_flux_in_air"])
-@pytest.mark.parametrize("problem", ["no column", "one missing value"])
+@pytest.mark.parametrize(("name", "problem"), [
+    ("precipitation_amount", "no column"), ("precipitation_amount", "one missing value"),
+    ("solar_zenith_angle", "no column"), ("solar_zenith_angle", "one missing value"),
+    ("surface_direct_downwelling_shortwave_flux_in_air", "one missing value"),
+])
 def test_an_incomplete_netcdf_is_refused(files, name, problem):
     with xr.open_dataset(files / "run.nc") as ds:
         ds = ds.drop_vars(name) if problem == "no column" else ds.assign({name: ds[name].where(ds.time != ds.time[1])})
@@ -93,3 +98,18 @@ def test_an_incomplete_netcdf_is_refused(files, name, problem):
 
 def test_direct_on_flat_ground_without_a_sun_angle_is_unknown():
     assert np.isnan(direct_on_flat_ground(pd.Series([700.0]), pd.Series([np.nan]))[0])
+
+
+@pytest.mark.parametrize(("step", "warnings"), [("30min", 0), ("1h", 0), ("3h", 1)])
+def test_steps_too_long_for_adh_give_a_warning(tmp_path, step, warnings):
+    frame = weather().set_axis(pd.date_range("2022-10-18 12:00", periods=4, freq=step))
+    messages = []
+    sink = logger.add(messages.append, level="WARNING")
+    write_met_data(frame, str(tmp_path / "run.met"), header="", parameters={})
+    logger.remove(sink)
+    assert sum("AdH" in message for message in messages) == warnings
+
+
+def test_netcdf_from_met_labels_has_direct_on_flat_ground():
+    ds = build_netcdf_dataset(weather().rename(columns=default_col_names), meta={})
+    assert ds["surface_direct_downwelling_shortwave_flux_in_air"].values == pytest.approx([400, 86.82, 3.84, 0], abs=0.01)

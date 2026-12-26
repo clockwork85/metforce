@@ -101,7 +101,7 @@ def _met_df_from_dataset(ds: xr.Dataset) -> pd.DataFrame:
     needed = {cf_name: param for cf_name, (param, _) in _CF_TO_PARAM.items() if param != "direct_horizontal"}
     if missing := [cf_name for cf_name, param in needed.items() if param not in df]:
         raise ValueError(f"A .met file needs every column. This NetCDF file has no {', '.join(missing)}.")
-    if gaps := [cf_name for cf_name, param in needed.items() if df[param].isna().any()]:
+    if gaps := [cf_name for cf_name, (param, _) in _CF_TO_PARAM.items() if param in df and df[param].isna().any()]:
         raise ValueError(f"A .met file needs every value. This NetCDF file has missing values in {', '.join(gaps)}.")
     df = add_date_columns(add_unused_columns(df))
 
@@ -163,7 +163,7 @@ def main() -> None:
             write_table(folder, hour)
         write_index(folder, hours)
     except (AirError, ValueError, OSError) as error:
-        raise SystemExit(str(error)) from None
+        raise SystemExit(f"{args.input_nc}: {error}") from None
 
 
 if __name__ == "__main__":

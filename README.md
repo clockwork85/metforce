@@ -78,12 +78,13 @@ first hour. AdH then calculates wrong direct sunlight, most of all in the mornin
 
 **Direct in older files.** Files made between September 23, 2025 and December 26, 2026 can have the value facing the sun in the
 `.met` file, and so can older files with direct sunlight measured by a sensor that follows the sun. AdH then gets too much
-sunlight. In a correct file with calculated parts, `Direct` + `Diffuse` gives `Global`. To correct an hourly file, multiply
-`Direct` by the cosine of `Zenith`, and use 0 where `Zenith` is 90 or more.
+sunlight. In a correct file with calculated parts, `Direct` + `Diffuse` gives `Global`. To correct a file with steps of an hour or
+shorter, multiply `Direct` by the cosine of `Zenith`, and use 0 where `Zenith` is 90 or more.
 
 **Wind direction in older files.** Until December 26, 2026, the wind direction taken from NLDAS-2 was where the wind blows to,
 in the `.met` and the NetCDF file. To correct an older file, add 180 degrees and subtract 360 from values of 360 or more. Leave
-rows without wind at 0. Directions from a station file were always written as measured.
+rows without wind at 0. Rows with wind from exactly north or south cannot be corrected: they had 90 or 270 degrees.
+Directions from a station file were always written as measured.
 
 **Converted files.** Until December 26, 2026, a `.met` file converted from NetCDF had no cloud columns, so AdH read the columns
 after them wrong. Convert such a file again.

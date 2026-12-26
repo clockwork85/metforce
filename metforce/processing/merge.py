@@ -25,7 +25,6 @@ def merge_and_prepare_for_output(parameters: Dict[str, Dict[str, str]],
 
     # Output steps longer than an hour were calculated for each of their hours
     if steps is not None:
-        logger.warning("Steps longer than an hour: do not use the .met file for AdH. It would get wrong direct sunlight.")
         met_df = combine_hours(met_df, steps)
 
     # Add unused columns to the dataframe like Visibility, Aerosol, Cloud Cover, etc.

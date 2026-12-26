@@ -889,6 +889,8 @@ def write_met_data(met_df: pd.DataFrame, outfile: str, header: str,
         met_df = met_df.assign(direct_shortwave=horizontal)
     met_df = met_df.drop(columns="direct_horizontal", errors="ignore")
     logger.info(f"Writing met data to {outfile}")
+    if met_df.index.to_series().diff().median() > pd.Timedelta("1h"):
+        logger.warning("Steps longer than an hour: do not use this .met file for AdH. It would get wrong direct sunlight.")
     max_lengths = {}
 
     for col in met_df.columns:
