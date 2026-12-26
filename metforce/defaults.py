@@ -26,6 +26,9 @@ default_met = {
     "azimuth": {},
 }
 
+# For a run without a station, which would have measured it.
+default_longwave_source = "hrrr"
+
 default_met_grib = {
     "pressure": {"source": "nldas2"},
     "temperature": {"source": "nldas2"},
@@ -36,7 +39,7 @@ default_met_grib = {
     "global_shortwave": {"source": "nldas2"},
     "diffuse_shortwave": {"source": "pvlib_dirindex"},
     "direct_shortwave": {"source": "pvlib_dirindex"},
-    "downwelling_lwir": {"source": "hrrr"},
+    "downwelling_lwir": {"source": default_longwave_source},
     "zenith": {"source": "pvlib"},
     "azimuth": {"source": "pvlib"},
 }

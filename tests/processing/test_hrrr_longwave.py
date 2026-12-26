@@ -11,7 +11,7 @@ from numcodecs import Blosc
 from metforce import air, defaults
 from metforce.config import MetforceConfig
 from metforce.output import build_netcdf_dataset
-from metforce.processing import hrrr
+from metforce.processing import hrrr, nldas2
 
 ROOT = Path(__file__).resolve().parents[2]
 HOURS = pd.date_range("2022-10-13 00:00", periods=4, freq="h")
@@ -21,7 +21,7 @@ LONGWAVE = {"downwelling_lwir": {"source": "hrrr"}}
 
 
 def tile_url(hour, point):
-    base = f"{air.TILES}/prs/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/surface/DLWRF/surface/DLWRF"
+    base = f"{air.TILES}/sfc/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/surface/DLWRF/surface/DLWRF"
     return f"{base}/{point.row // 150}.{point.col // 150}"
 
 
@@ -68,6 +68,33 @@ def test_a_coarser_series_takes_the_values_at_its_own_times(archive, tmp_path):
     assert longwave(tmp_path, rows).downwelling_lwir.tolist() == [300, 360]
 
 
+def test_an_hour_that_no_row_uses_is_not_needed(archive, tmp_path):
+    _, stored, calls, point = archive
+    del stored[tile_url(HOURS[1], point)]
+    rows = pd.DatetimeIndex([HOURS[0], HOURS[2] + pd.Timedelta(minutes=30)])
+    assert longwave(tmp_path, rows).downwelling_lwir.tolist() == [300, 350]
+    assert sorted(calls) == [tile_url(HOURS[i], point) for i in (0, 2, 3)]
+
+
+def test_a_download_folder_that_cannot_be_written_is_named(archive, tmp_path):
+    folder = tmp_path / "cache-hrrr"
+    folder.mkdir()
+    folder.chmod(0o500)
+    try:
+        with pytest.raises(air.AirError, match=f"Cannot keep HRRR downloads in {folder}"):
+            longwave(tmp_path)
+    finally:
+        folder.chmod(0o700)
+
+
+def test_a_long_list_of_missing_hours_is_cut(archive, tmp_path):
+    archive[1].clear()
+    with pytest.raises(air.AirError) as error:
+        longwave(tmp_path, pd.date_range(HOURS[0], periods=30, freq="h"))
+    assert "30 of 30 hours: 2022-10-13T00:00:00Z, " in str(error.value)
+    assert "2022-10-13T09:00:00Z and 20 more. Name another source" in str(error.value)
+
+
 def test_downloads_are_kept_and_used_again(archive, tmp_path):
     _, stored, calls, _ = archive
     first = longwave(tmp_path)
@@ -78,7 +105,7 @@ def test_downloads_are_kept_and_used_again(archive, tmp_path):
     assert (tmp_path / "cache-hrrr").is_dir()
 
 
-@pytest.mark.parametrize("value", [None, -10000, np.nan, 0])
+@pytest.mark.parametrize("value", [None, -10000, np.nan, 0, 9999])
 def test_an_hour_without_a_value_is_named_and_not_filled(archive, tmp_path, value):
     add, stored, calls, point = archive
     if value is None:
@@ -88,7 +115,7 @@ def test_an_hour_without_a_value_is_named_and_not_filled(archive, tmp_path, valu
     with pytest.raises(air.AirError) as error:
         longwave(tmp_path)
     assert "1 of 4 hours: 2022-10-13T01:00:00Z." in str(error.value)
-    assert 'source = "nldas2"' in str(error.value)
+    assert 'such as "nldas2"' in str(error.value)
     assert any(url.endswith("hrrr.t01z.wrfprsf00.grib2.idx") for url in calls)
 
 
@@ -112,7 +139,7 @@ def test_the_full_file_is_used_when_a_tile_is_missing(archive, tmp_path, monkeyp
 def test_a_site_or_date_without_hrrr_stops_before_any_download(archive, tmp_path, site, rows, reason):
     with pytest.raises(air.AirError, match=reason) as error:
         longwave(tmp_path, rows, site=site)
-    assert 'source = "nldas2"' in str(error.value)
+    assert 'such as "nldas2"' in str(error.value)
     assert archive[2] == []
 
 
@@ -137,6 +164,7 @@ def test_hrrr_is_the_default_where_no_station_measured_longwave():
     assert sources(parameters={"temperature": {"source": "nldas2"}})["downwelling_lwir"] == "hrrr"
     # A run with a station after one without: no default is remembered from the other.
     assert sources({"metfile": "station.xlsx"})["downwelling_lwir"] == "met"
+    assert sources({"metfile": ""}, {"zenith": {"source": "pvlib"}})["downwelling_lwir"] == "hrrr"
     assert sources({"metfile": "station.xlsx"}, {"zenith": {"source": "pvlib"}})["downwelling_lwir"] == "met"
     assert sources()["downwelling_lwir"] == "hrrr"
     assert repr((defaults.default_met, defaults.default_met_grib)) == before
@@ -205,6 +233,42 @@ def test_the_command_changes_only_the_longwave_column(command):
     assert station[:first] == model[:first]
 
 
+@pytest.fixture
+def nldas(monkeypatch):
+    """NLDAS-2 without its account: the same value for each row and hour. Gives the calls."""
+    calls = []
+
+    def files(dates, folder):
+        calls.append(len(dates))
+        return {date: "file" for date in dates}
+
+    monkeypatch.setattr(nldas2, "pull_nldas2_files", files)
+    monkeypatch.setattr(nldas2, "build_nldas2_df", lambda names, files, *site: pd.DataFrame(
+        {name: 10.0 for name in names}, index=pd.DatetimeIndex(sorted(files))))
+    return calls
+
+
+def default_run(folder, site=SITE):
+    process = runpy.run_path(str(ROOT / "metforce.py"))["process_met_data"]
+    parameters = MetforceConfig(required=REQUIRED, optional={}).parameters.parameters
+    return process(**site, start_range="2022-10-13 00:00", end_range="2022-10-13 03:00", parameters=parameters,
+                   tmp_data_folder=str(folder / "cache"), freq="1h", elevation=55)
+
+
+def test_a_run_without_a_station_takes_only_the_longwave_from_hrrr(archive, nldas, tmp_path):
+    result = default_run(tmp_path)
+    assert result.index.equals(HOURS)
+    assert result.downwelling_lwir.tolist() == [300, 320, 340, 360]
+    assert result.temperature.tolist() == result.pressure.tolist() == [10] * 4
+    assert nldas == [4]
+
+
+def test_a_site_without_hrrr_stops_before_the_longer_downloads(archive, nldas, tmp_path):
+    with pytest.raises(air.AirError, match="outside the HRRR grid"):
+        default_run(tmp_path, dict(latitude=60.0, longitude=20.0))
+    assert nldas == []
+
+
 def test_the_command_names_a_missing_hour_and_writes_nothing(archive, command):
     del archive[1][tile_url(HOURS[3], archive[3])]
     with pytest.raises(SystemExit, match="2022-10-13T03:00:00Z"):
@@ -219,4 +283,9 @@ def test_the_netcdf_file_says_where_the_longwave_is_from():
     facts = ds["surface_downwelling_longwave_flux_in_air"].attrs
     assert (facts["source"], facts["spatial_resolution"], facts["cell_methods"]) == ("hrrr", "3 km", "time: point")
     assert "clouds included" in facts["comment"] and facts["comment"].endswith("For the clear days.")
+    assert facts["data_type"] == "reanalysis" and "references" not in facts
     assert "hrrr" in ds.attrs["source"]
+    parameters["downwelling_lwir"]["metadata"] = {"comment_replace": "Mine.", "references": "A paper."}
+    ds = build_netcdf_dataset(data, meta=REQUIRED | dict(elevation_m=55), parameters=parameters)
+    facts = ds["surface_downwelling_longwave_flux_in_air"].attrs
+    assert (facts["comment"], facts["references"]) == ("Mine.", "A paper.")

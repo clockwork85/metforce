@@ -99,7 +99,7 @@ While global attributes describe the file as a whole, each variable has its own 
 
 Every variable includes basic descriptive attributes: `standard_name` provides the CF standard name, `long_name` gives a human-readable description, and `units` specifies the measurement units using the UDUNITS syntax. The `cell_methods` attribute documents how the value relates to the time interval, with "time: mean" indicating the value represents an average over the interval (typical for temperature or wind speed) and "time: sum" indicating accumulation over the interval (typical for precipitation).
 
-The provenance attributes tell the story of where the data came from and how it was created. The `source` attribute identifies the data source as "station," "nldas2," "pvlib," or another provider. The `data_type` classifies the data as "measurement" (directly observed), "reanalysis" (model with data assimilation), "derived" (calculated from other variables), or "model" (pure model output without assimilation).
+The provenance attributes tell the story of where the data came from and how it was created. The `source` attribute identifies the data source as "station," "nldas2," "hrrr," "pvlib," or another provider. The `data_type` classifies the data as "measurement" (directly observed), "reanalysis" (model with data assimilation), "derived" (calculated from other variables), or "model" (pure model output without assimilation).
 
 For station data, instrument documentation becomes crucial. The `instrument_manufacturer`, `instrument_model`, and `serial_number` attributes link the measurement to a specific sensor. The `installation_height` documents where the sensor was mounted, which matters enormously for quantities like wind speed that vary with height.
 

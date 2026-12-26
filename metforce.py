@@ -10,7 +10,7 @@ import pandas as pd
 
 from pydantic import ValidationError
 
-from metforce.air import AirError
+from metforce.air import AirError, hrrr_cache_folder, prepare_air, write_hourly_air
 from metforce.config import parse_config
 from metforce.data_types import Parameters
 from metforce.logger_config import logger, set_loglevel
@@ -161,10 +161,8 @@ def _cli() -> None:
     )
 
     if cfg.air is not None:
-        from metforce.air import cache_folder, prepare_air, write_hourly_air
-
         try:
-            air_cache = cache_folder(tmp_data_folder)
+            air_cache = hrrr_cache_folder(tmp_data_folder)
             point, air_folder = prepare_air(req, outfile, cfg.air, (met_path, nc_path))
         except (AirError, OSError) as error:
             raise SystemExit(str(error)) from None

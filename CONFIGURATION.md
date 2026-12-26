@@ -51,7 +51,7 @@ interp_method = "time"
 ### Parameters Configuration
 This section configures the data sources for each parameter.
 
-Each parameter has a `source` option that can be set to `grib`, `met`, `pvlib`, `derived` a function of another column (i.e. global_80%, global_20%), or a custom source.
+Each parameter has a `source` option that can be set to `grib`, `met`, `pvlib`, `hrrr` (for `downwelling_lwir` only), `derived` a function of another column (i.e. global_80%, global_20%), or a custom source.
 
 Each parameter also has an optional `key` option which can be used to override the default column name.
 
@@ -78,7 +78,8 @@ If an optional argument is not provided, these are the defaults:
 | pull_grib       | True                |
 | interp_method   | "time"              |
 
-These are the default data sources for each parameter if you leave something under parameters blank. Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
+These are the default data sources for each parameter if you leave something under parameters blank.
+Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
 
 | Parameter         | Default Source |
 |-------------------|----------------|
@@ -133,10 +134,12 @@ for NLDAS-2 in clear hours, and 23.0 and 21.6 in cloudy hours.
 
 With a `freq` below one hour, values between whole hours lie on a straight line.
 HRRR covers the continental United States. Its files have longwave from August 23,
-2016, 14:00 UTC, with many hours missing in 2016 and a few until May 2018. A site
-outside it, an earlier start or a missing hour stops the run with a message. No hour is filled in or taken from another source. The
-downloads are kept in the same folder as those of the air profiles below.
-No account is needed.
+2016, 14:00 UTC. In 2016 and 2017 some hours are missing, most of them in the
+first weeks. A site outside it, an earlier start or a missing hour stops the run
+with a message. No hour is filled in or taken from another source.
+
+The downloads are small and need no account. They are kept in the same folder as
+those of the air profiles below.
 
 ### Optional Hourly Air Profiles
 

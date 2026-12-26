@@ -10,6 +10,7 @@ from metforce.defaults import (
     default_global_coszenith,
     default_met,
     default_met_keys,
+    default_longwave_source,
     default_met_sources,
     default_met_grib,
     default_optional_met,
@@ -225,8 +226,8 @@ class MetforceConfig(BaseModel):
             source = settings.get("source")
             if source is None:
                 settings["source"] = default_met_sources[param]
-                if param == "downwelling_lwir" and metfile is None:
-                    settings["source"] = "hrrr"  # there is no station that measured it
+                if param == "downwelling_lwir" and not metfile:
+                    settings["source"] = default_longwave_source
             if settings["source"] == "met" and not settings.get("key"):
                 settings["key"] = default_met_keys[param]
             if source == "global_fraction" and not settings.get("fraction"):

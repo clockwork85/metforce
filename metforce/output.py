@@ -275,7 +275,7 @@ def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str,
     )))
     ds[cf_var].attrs.update({
         "source": "hrrr",
-        "data_type": "weather model analysis",
+        "data_type": "reanalysis",
         "model": "HRRR (NOAA High-Resolution Rapid Refresh)",
         "spatial_resolution": "3 km",
         "temporal_resolution": "1 hour",

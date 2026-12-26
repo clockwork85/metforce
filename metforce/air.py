@@ -228,8 +228,8 @@ def tile_value(data, row, col):
     return float(values[row, col])
 
 
-def read_tile(cache, hour, point, level, field):
-    key = f"prs/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/{level}/{field}/{level}/{field}"
+def read_tile(cache, hour, point, level, field, *, product="prs"):
+    key = f"{product}/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/{level}/{field}/{level}/{field}"
     row, col = point.row, point.col
     return cache.read(
         "tiles", f"{key}/{row // 150}.{col // 150}",
@@ -555,7 +555,7 @@ def output_folder(folder, name="Air folder"):
     return folder
 
 
-def cache_folder(tmp_data_folder):
+def hrrr_cache_folder(tmp_data_folder):
     """HRRR downloads are kept beside the temporary weather folder."""
     temporary = Path(tmp_data_folder).expanduser().resolve()
     if temporary == temporary.parent:
