@@ -32,8 +32,8 @@ def test_time_bounds_and_globals(tmp_path: Path):
 
     t0 = pd.Timestamp("2023-01-01 00:00", tz="UTC").tz_convert(None)
     b0 = pd.to_datetime(ds["time_bnds"].isel(time=0).values)
-    assert b0[0] == t0
-    assert b0[1] == t0 + pd.Timedelta(minutes=30)
+    assert b0[0] == t0 - pd.Timedelta(minutes=15)
+    assert b0[1] == t0 + pd.Timedelta(minutes=15)
 
     # global attrs
     assert ds.attrs.get("Conventions") == "CF-1.10"

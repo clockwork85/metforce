@@ -287,6 +287,8 @@ def test_the_netcdf_file_says_where_the_longwave_is_from():
     assert (facts["source"], facts["spatial_resolution"], facts["cell_methods"]) == ("hrrr", "3 km", "time: point")
     assert "clouds included" in facts["comment"] and facts["comment"].endswith("For the clear days.")
     assert facts["data_type"] == "reanalysis" and "references" not in facts
+    two_hours = build_netcdf_dataset(data.set_axis(HOURS[:3:2]), meta=REQUIRED | dict(elevation_m=55), parameters=parameters)
+    assert two_hours["surface_downwelling_longwave_flux_in_air"].attrs["cell_methods"] == "time: mean"
     assert "hrrr" in ds.attrs["source"]
     parameters["downwelling_lwir"]["metadata"] = {"comment_replace": "Mine.", "references": "A paper."}
     ds = build_netcdf_dataset(data, meta=REQUIRED | dict(elevation_m=55), parameters=parameters)

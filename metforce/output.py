@@ -267,6 +267,33 @@ def _add_nldas2_provenance(
     _add_quality_assessment(ds, cf_var)
 
 
+def _describe_row_times(ds: xr.Dataset, parameters: Mapping[str, Any], several_hours: bool) -> None:
+    """
+    Say for each variable whether a row has the value at its time or an average, and which hour
+    NLDAS-2 precipitation belongs to. See docs/What_Each_Row_Means.md.
+    """
+    def source(name: str) -> str:
+        return str((parameters.get(name) or {}).get("source", "")).lower()
+
+    def at_its_time(name: str) -> bool:
+        if source(name) in ("nldas2", "grib", "hrrr"):
+            return True
+        if name in ("direct_shortwave", "diffuse_shortwave") and source(name).startswith(("global", "pvlib_")):  # A split is renamed to "global".
+            return at_its_time("global_shortwave")
+        return source(name) == "brunt" and at_its_time("temperature") and at_its_time("relative_humidity")
+
+    names = {cf_var: name for name, cf_var in _PARAM_TO_CF.items()} | {
+        "surface_direct_downwelling_shortwave_flux_in_air": "direct_shortwave"}
+    for cf_var, name in names.items():
+        if cf_var in ds and ds[cf_var].attrs.get("cell_methods") == "time: mean" and at_its_time(name) and not several_hours:
+            ds[cf_var].attrs["cell_methods"] = "time: point"
+    if "precipitation_amount" in ds and at_its_time("precipitation"):
+        ds["precipitation_amount"].attrs["comment"] = " ".join(filter(None, (ds["precipitation_amount"].attrs.get("comment"), (
+            "NLDAS-2 gives the total of the hour that ends at a whole hour. So this is not the total of the interval in time_bnds. "
+            "A step of several hours has the sum of these totals. With steps shorter than an hour, "
+            "the total is in the row of the whole hour, and the rows between have 0."))))
+
+
 def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str, Any]) -> None:
     """Say that a variable is HRRR's own value at the nearest grid point."""
     comment = " ".join(filter(None, (
@@ -280,7 +307,6 @@ def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str,
         "model": "HRRR (NOAA High-Resolution Rapid Refresh)",
         "spatial_resolution": "3 km",
         "temporal_resolution": "1 hour",
-        "cell_methods": "time: point",
         "comment": merged_metadata.get("comment_replace") or comment,
     })
     if merged_metadata.get("references"):
@@ -577,13 +603,17 @@ def build_netcdf_dataset(
         "bounds": "time_bnds",
     })
 
-    # time bounds: [start, start+step)
-    step = _infer_step(time)
-    tb = np.stack([time.values, (time + step).values], axis=1)
+    # A row belongs to its time, so its interval is centered on it. A row of several whole hours has the hours
+    # from its time on, each centered on its own time. See docs/What_Each_Row_Means.md.
+    step = time[0] + _infer_step(time) - time[0]
+    hour = pd.Timedelta("1h")
+    several_hours = step > hour and not step % hour
+    half = (hour if several_hours else step) / 2
+    tb = np.stack([(time - half).values, (time - half + step).values], axis=1)
     ds["time_bnds"] = xr.DataArray(tb, dims=("time", "nv"))
     ds["time_bnds"].attrs.update({
         "long_name": "start and end of time interval",
-        "comment": "Left-closed, right-open bounds: [start, end).",
+        "comment": "After the start, up to and including the end: (start, end].",
     })
 
     # globals: CF compliance
@@ -687,6 +717,7 @@ def build_netcdf_dataset(
                 "standard_name": "solar_zenith_angle",
                 "long_name": "solar zenith angle",
                 "units": "degree",
+                "cell_methods": "time: point",
             },
         )
 
@@ -698,6 +729,7 @@ def build_netcdf_dataset(
                 "standard_name": "solar_azimuth_angle",
                 "long_name": "solar azimuth angle",
                 "units": "degree",
+                "cell_methods": "time: point",
             },
         )
 
@@ -741,6 +773,8 @@ def build_netcdf_dataset(
                 if merged_metadata.get("comment"):
                     ds[cf_var].attrs["comment"] = merged_metadata["comment"]
                 _add_quality_assessment(ds, cf_var)
+
+        _describe_row_times(ds, parameters, several_hours)
 
     # --- Optional visibility & aerosol -----------------------------------------
     if _has_col("visibility"):

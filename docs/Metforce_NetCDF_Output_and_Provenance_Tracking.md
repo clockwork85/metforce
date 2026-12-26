@@ -117,11 +117,15 @@ Time in NetCDF files requires careful attention because meteorological data can 
 
 The time coordinate itself represents the timestamp associated with each observation, stored as seconds since January 1, 1970 (Unix epoch). This makes calculations efficient and avoids ambiguities about time zones or calendar systems. The `time` variable includes a `bounds` attribute pointing to a `time_bnds` variable that documents the start and end of each time interval.
 
-For hourly data, if the time coordinate says "2025-01-01 01:00:00," the time bounds might show the interval runs from "2025-01-01 00:00:00" to "2025-01-01 01:00:00." This tells you that a temperature of 15°C at that timestamp represents the average temperature over that hour, not an instantaneous measurement at 1:00 AM.
+A row describes the weather at its time, so its interval is centered on it. This is for steps up to an hour. For hourly data, if the time coordinate says "2025-01-01 01:00:00", the interval runs from "2025-01-01 00:30:00" to "2025-01-01 01:30:00". A temperature of 15°C from a station is the average over that interval. Values from NLDAS-2 and HRRR are those at 01:00. [What each row means](What_Each_Row_Means.md) has the rules and their reasons. Files made before December 26, 2026 give the hour after the time instead.
 
-The bounds comment clarifies that intervals are left-closed and right-open, meaning they include the start time but not the end time. This convention prevents double-counting at boundaries and makes it unambiguous how intervals relate to each other.
+Steps of several whole hours combine hours, beginning with the row's own. A 3-hour row at 15:00 has the interval from 14:30 to 17:30.
 
-For variables with `cell_methods = "time: sum"` like precipitation, the bounds are especially important. A precipitation value of 2.5 mm at timestamp "2025-01-01 01:00:00" with bounds from 00:00 to 01:00 means 2.5 mm fell during that one-hour period.
+The bounds comment says that an interval begins after its start and includes its end. So a reading at the boundary counts once, in the earlier interval.
+
+For variables with `cell_methods = "time: sum"` like precipitation, the bounds are especially important. A station precipitation of 2.5 mm at timestamp "2025-01-01 01:00:00" with bounds from 00:30 to 01:30 means 2.5 mm fell during that one-hour period. Precipitation from NLDAS-2 is an exception: it is the total of the hour that ends at the timestamp, here 00:00 to 01:00. The 3-hour row at 15:00 has the total from 14:00 to 17:00. The variable's comment says so.
+
+`cell_methods` tells averages from single moments: `time: mean` for station values, and `time: point` for values from NLDAS-2 and HRRR in steps up to an hour.
 
 ---
 

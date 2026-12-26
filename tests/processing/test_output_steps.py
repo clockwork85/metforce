@@ -11,9 +11,11 @@ import xarray as xr
 
 from metforce import defaults
 from metforce.converters.nc_to_met import convert_nc_to_met
+from metforce.logger_config import logger
 from metforce.physics.solar_irradiance import decompose_shortwave
 from metforce.processing import derived_data, nldas2
-from metforce.processing.util import combine_hours
+from metforce.processing.metstation import fill_in_missing_metdata
+from metforce.processing.util import combine_hours, hours_within
 
 ROOT = Path(__file__).resolve().parents[2]
 DAY = "2022-10-13"
@@ -137,7 +139,48 @@ def test_one_step_alone_is_written_to_both_files(command, archive, start, step):
     rows = command(start, start, f'{NLDAS}\nfreq = "{step}"', sources(FROM_NLDAS, "nldas2"))
     assert rows.index.tolist() == [start] and rows["Precip"].iloc[0] == int(step[0])
     with xr.open_dataset("site.nc") as file:
-        assert file["time_bnds"].values[0, 1] - file["time_bnds"].values[0, 0] == pd.Timedelta(step)
+        begin, end = pd.DatetimeIndex(file["time_bnds"].values[0])  # Half an hour on both sides of each hour.
+        assert begin == pd.Timestamp(f"{DAY} {start}") - pd.Timedelta("30min") and end - begin == pd.Timedelta(step)
+
+
+def test_the_netcdf_file_says_which_values_are_averages(command, archive):
+    def methods(step, *names):
+        command("14:00", "17:00", f'{NLDAS}\nfreq = "{step}"', sources(names, "nldas2") if names else "", station={})
+        with xr.open_dataset("site.nc") as file:
+            return {name: file[name].attrs["cell_methods"][6:] for name in file if "cell_methods" in file[name].attrs}, dict(
+                file["precipitation_amount"].attrs)
+
+    light = "surface_downwelling_shortwave_flux_in_air"
+    split = ["surface_direct_along_beam_shortwave_flux_in_air", "surface_direct_downwelling_shortwave_flux_in_air",
+             "surface_diffuse_downwelling_shortwave_flux_in_air"]
+    station, rain = methods("1h")
+    assert {station[name] for name in ["air_temperature", light, *split]} == {"mean"}
+    assert station["precipitation_amount"] == "sum" and "ends at a whole hour" not in rain.get("comment", "")
+    mixed, _ = methods("1h", "global_shortwave")  # The split belongs to the time of the total it comes from.
+    assert {mixed[name] for name in [light, *split]} == {"point"} and mixed["air_temperature"] == "mean"
+    nldas, rain = methods("1h", "temperature", "precipitation")
+    assert nldas["air_temperature"] == "point" and nldas[light] == "mean"
+    assert nldas["precipitation_amount"] == "sum" and "total of the hour that ends at a whole hour" in rain["comment"]
+    two_hours, _ = methods("2h", "temperature", "global_shortwave")
+    assert {two_hours[name] for name in ["air_temperature", light, *split]} == {"mean"}
+    assert {two_hours[name] for name in ("solar_zenith_angle", "solar_azimuth_angle")} == {"point"}
+
+
+@pytest.mark.parametrize("step", ["1h", "2h"])
+def test_every_source_gives_the_value_at_the_time_of_its_row(command, archive, step):
+    # The rule of docs/What_Each_Row_Means.md. All sources describe the same weather: 10 degC plus the hour, and more sun until 18:00.
+    hours = np.arange(288) / 12 - 2.5 / 60  # A reading is the average of the five minutes before its time.
+    station = {"AirT_2M": 10 + hours, "PSP_Total": 600 - 50 * abs(hours - 18), "RH_2M": 60.0}
+    names = ["temperature", "global_shortwave"]
+    from_station = command("14:00", "17:00", f'freq = "{step}"', station=station)
+    from_nldas = command("14:00", "17:00", f'{NLDAS}\nfreq = "{step}"', sources(names, "nldas2"), station=station)
+    first = [14, 15, 16, 17] if step == "1h" else [14.5, 16.5]
+    for rows in (from_station, from_nldas):
+        assert rows["Temp"].to_numpy() == pytest.approx(np.array(first) + 10, abs=0.011)
+        assert rows["Global"].to_numpy() == pytest.approx(600 - 50 * (18 - np.array(first)), abs=0.011)
+        assert rows["Zenith"].tolist() == pytest.approx([67.95, 57.56, 49.04, 43.56][::int(step[0])], abs=0.02)  # From pvlib.
+    for name in ("Direct", "Diffuse"):
+        assert from_station[name].to_numpy() == pytest.approx(from_nldas[name].to_numpy(), abs=0.5)
 
 
 def test_a_missing_hour_stops_the_run(command, archive):
@@ -183,14 +226,15 @@ def test_station_steps_begin_at_the_first_output_time(command, start, step, time
     length = pd.Timedelta(step) / pd.Timedelta("1h")
     begin = [int(time[:2]) + int(time[3:]) / 60 for time in times]
     assert rows.index.tolist() == times
-    assert rows["Temp"].to_numpy() == pytest.approx(np.array(begin) + length / 2 - 2.5 / 60, abs=0.011)
+    middle = (length - 1) / 2 if length == 2 else 0  # Two whole hours: the mean of both. Otherwise the row's own time.
+    assert rows["Temp"].to_numpy() == pytest.approx(np.array(begin) + middle + 2.5 / 60, abs=0.011)
     assert rows["Precip"].to_numpy() == pytest.approx(0.25 * 12 * length)
 
 
 def test_the_last_step_uses_what_the_station_has_and_all_of_nldas(command, archive):
     rows = command("15:00", "18:00", f'{NLDAS}\nfreq = "3h"', sources(["precipitation"], "nldas2"),
                    station={"AirT_2M": np.arange(217) / 12}, last_row="18:00")
-    assert rows["Temp"].tolist() == pytest.approx([16.46, 18.0], abs=0.011)
+    assert rows["Temp"].tolist() == pytest.approx([16.04, 17.79], abs=0.011)
     assert rows["Precip"].tolist() == [3, 3]
 
 
@@ -222,8 +266,8 @@ def test_a_station_that_changes_its_reading_times(command, before, after):
     assert rows["Temp"].tolist() == [hour + int(after) / 60 for hour in (17, 18, 19)] and rows["Precip"].tolist() == [0, 5, 0]
 
 
-@pytest.mark.parametrize("time, rain", [("17:10", [0, 0, 0]), ("17:30", [0, 6, 0])])
-def test_rain_stays_in_its_own_step(command, time, rain):
+@pytest.mark.parametrize("time, rain", [("17:00", [0, 0, 0]), ("17:10", [6, 0, 0]), ("17:30", [0, 6, 0])])
+def test_rain_goes_to_the_nearest_row(command, time, rain):
     readings = pd.date_range(DAY, f"{DAY} 23:50", freq="10min")
     station = {"Precip_Tot": np.where(readings.strftime("%H:%M") == time, 6.0, 0.0)}
     rows = command("17:15", "17:45", 'metstation_freq = "10min"\nfreq = "15min"', station=station, rows=readings)
@@ -251,11 +295,164 @@ def test_a_change_of_reading_times_after_the_run_does_not_matter(command):
     assert command("05:30", "05:30", 'metstation_freq = "1h"', station=rain, rows=readings)["Precip"].tolist() == [6]
 
 
+@pytest.fixture
+def warnings_of():
+    """Runs a function and gives its result and its warnings."""
+    def run(function, *arguments):
+        messages = []
+        sink = logger.add(lambda message: messages.append(message.record["message"]), level="WARNING")
+        try:
+            return function(*arguments), messages
+        finally:
+            logger.remove(sink)
+    return run
+
+
+@pytest.mark.parametrize("every, wet", [("1min", ["16:03", "16:31", "17:30"]), ("90s", ["16:03", "16:31:30", "17:30"]),
+                                        ("5min", ["16:05", "16:35", "17:30"]), ("10min", ["16:10", "16:40", "17:30"]),
+                                        ("1h", ["16:00", "17:00", "17:00"])])
+@pytest.mark.parametrize("setting", ["5min", None])
+@pytest.mark.parametrize("step", ["1h", "30min"])
+def test_each_rain_reading_counts_once(warnings_of, every, wet, setting, step):
+    readings = pd.date_range(DAY, f"{DAY} 23:59", freq=every)
+    rain = sum(amount * (readings == pd.Timestamp(f"{DAY} {time}")) for amount, time in zip((1.0, 2.0, 3.0), wet))
+    warmth = readings.hour + readings.minute / 60 + readings.second / 3600
+    rows = pd.date_range(f"{DAY} 16:00", f"{DAY} 18:30", freq=step)
+    table, messages = warnings_of(fill_in_missing_metdata, pd.DataFrame({"Rain": rain, "Temp": warmth}, index=readings),
+                                  {"precipitation": "Rain", "temperature": "Temp"}, rows, setting or every, "time")
+    by_half_hour = [1, 0, 5, 0, 0, 0] if every == "1h" else [1, 2, 0, 3, 0, 0]
+    assert table["Rain"].tolist() == ([1, 5, 0] if step == "1h" else by_half_hour)
+    if every == "1h" and setting is None:  # Only the readings themselves: nothing at half past.
+        assert table["Temp"].dropna().to_dict() == {row: row.hour for row in rows if row.minute == 0}
+    else:
+        times = pd.date_range(DAY, f"{DAY} 23:59", freq=min(pd.Timedelta(every), pd.Timedelta(setting or every)))
+        half = pd.Timedelta(step) / 2
+        nearest = [times[(times > row - half) & (times <= row + half)] for row in rows]
+        assert table["Temp"].tolist() == pytest.approx([(near - pd.Timestamp(DAY)).mean() / pd.Timedelta("1h") for near in nearest])
+    assert messages == ([f"The station file usually has a reading every {pd.Timedelta(every)}, but metstation_freq is {setting}. "
+                         "Precipitation uses the time in the file, and everything else the shorter of the two."]
+                        if (setting or every) != every else [])
+
+
+@pytest.mark.parametrize("times, step, rows", [(["15:00", "15:15", "15:30", "15:45", "16:00", "16:15", "16:30", "16:45", "16:55"], "5min", 12),
+                                               (["14:00", "15:00", "16:00", "17:00", "18:30"], "30min", 6)])
+def test_a_dry_file_with_a_short_last_interval(times, step, rows):
+    readings = pd.DatetimeIndex([f"{DAY} {time}" for time in times])
+    table = fill_in_missing_metdata(pd.DataFrame({"Rain": 0.0, "Temp": 20.0}, index=readings), {"precipitation": "Rain", "temperature": "Temp"},
+                                    pd.date_range(f"{DAY} 16:00", periods=rows, freq=step), "5min", "time")
+    assert table["Rain"].tolist() == [0] * rows and table["Temp"].to_numpy() == pytest.approx([20] * rows)
+
+
+def test_rain_in_the_last_step_of_the_file_counts():
+    rain = pd.DataFrame({"Rain": 1.0}, index=pd.date_range(f"{DAY} 15:00", f"{DAY} 16:12", freq="6min"))
+    rows = pd.date_range(f"{DAY} 16:00", periods=3, freq="6min")
+    assert fill_in_missing_metdata(rain, {"precipitation": "Rain"}, rows, "5min", "time")["Rain"].tolist() == [1, 1, 1]
+
+
+def test_the_most_common_interval_is_used(warnings_of):
+    # Three times 5 minutes, and twice 10 and 15 minutes: the middle one of these would be 10 minutes.
+    readings = pd.Timestamp(DAY) + pd.to_timedelta([0, 5, 10, 15, 25, 35, 50, 65], unit="min")
+    table, messages = warnings_of(fill_in_missing_metdata, pd.DataFrame({"Rain": 1.0}, index=readings), {"precipitation": "Rain"},
+                                  pd.date_range(DAY, periods=2, freq="h"), "5min", "time")
+    assert table["Rain"].tolist() == [7, 7] and len(messages) == 1 and "has 8 of" in messages[0]
+
+
+@pytest.mark.parametrize("amount", [0.0, 1.0])
+@pytest.mark.parametrize("every, end, setting", [("4min", "16:12", "5min"), ("2min", "16:14", "5min"), ("6min", "16:12", "5min"),
+                                                 ("6min", "16:12", "6min")])
+def test_a_last_reading_at_an_odd_time_counts(warnings_of, every, end, setting, amount):
+    readings = pd.date_range(f"{DAY} 15:00", f"{DAY} {end}", freq=every).append(pd.DatetimeIndex([f"{DAY} 16:15"]))
+    station = pd.DataFrame({"Rain": 0.0, "Temp": 20.0}, index=readings)
+    station.iloc[-1] = [amount, 30.0]
+    rows = pd.date_range(f"{DAY} 16:00", f"{DAY} 16:15", freq="5min")
+    table, messages = warnings_of(fill_in_missing_metdata, station, {"precipitation": "Rain", "temperature": "Temp"}, rows, setting, "time")
+    # Beside the regular reading of 16:14, the one at 16:15 is left out. If that loses rain, there is a warning.
+    counts = every != "2min"
+    assert table["Temp"].tolist() == [20, 20, 20, 30 if counts else 20]
+    assert table["Rain"].tolist() == [0, 0, 0, amount * counts]
+    assert any("of precipitation during the run" in message for message in messages) == (amount > 0 and not counts)
+
+
+def test_blanks_in_a_last_reading_at_an_odd_time_are_filled(warnings_of):
+    readings = pd.date_range(f"{DAY} 15:00", f"{DAY} 16:12", freq="4min").append(pd.DatetimeIndex([f"{DAY} 16:15"]))
+    station = pd.DataFrame({"Rain": 1.0, "Temp": 20.0}, index=readings)
+    station.iloc[-1] = np.nan
+    table, _ = warnings_of(fill_in_missing_metdata, station, {"precipitation": "Rain", "temperature": "Temp"},
+                           pd.date_range(f"{DAY} 16:00", f"{DAY} 16:15", freq="5min"), "4min", "time")
+    assert table["Temp"].tolist() == [20] * 4 and table["Rain"].tolist() == [1, 1, 2, 1]
+
+
+def test_an_odd_reading_between_slow_ones_stays_out_of_the_average(warnings_of):
+    readings = pd.date_range(f"{DAY} 10:00", f"{DAY} 20:00", freq="2h").union([pd.Timestamp(f"{DAY} 15:00")])
+    station = pd.DataFrame({"Rain": 0.0, "Temp": 10.0}, index=readings)
+    station.loc[f"{DAY} 15:00"] = [3.0, 30.0]
+    hours = hours_within(pd.date_range(f"{DAY} 12:00", f"{DAY} 18:00", freq="2h"))  # As the command does.
+    table, messages = warnings_of(fill_in_missing_metdata, station, {"precipitation": "Rain", "temperature": "Temp"}, hours, "2h", "time")
+    assert table["Temp"].tolist() == pytest.approx([10, np.nan] * 4, nan_ok=True) and table["Rain"].tolist() == [0] * 8
+    assert any("has 3 of precipitation during the run, and the output has 0." in message for message in messages)
+
+
+@pytest.mark.parametrize("calm, direction", [(0.2, 0.0), (5.0, np.nan)])
+def test_the_last_row_has_a_wind_vector_too(calm, direction):
+    readings = pd.date_range(f"{DAY} 15:00", f"{DAY} 16:12", freq="6min").append(pd.DatetimeIndex([f"{DAY} 16:14", f"{DAY} 16:15"]))
+    station = pd.DataFrame({"Speed": 5.0, "From": 90.0}, index=readings)
+    station.loc[f"{DAY} 16:14":, "From"] = [350.0, 10.0]
+    rows = pd.date_range(f"{DAY} 16:00", f"{DAY} 16:15", freq="5min")
+    last = fill_in_missing_metdata(station, {"wind_speed": "Speed", "wind_direction": "From"}, rows, "6min", "time", "vector", calm).iloc[-1]
+    assert last["Speed"] == pytest.approx(5 * np.cos(np.radians(10)))
+    assert (last["From"] + 180) % 360 - 180 == pytest.approx(direction, abs=1e-6, nan_ok=True)
+
+
+def test_rain_at_the_edges_of_a_row_is_compared_correctly(warnings_of):
+    # The reading at 14:30 belongs to the row of 14:00, and the one at 15:30 to the row of 15:00.
+    station = pd.DataFrame({"Rain": 0.0}, index=pd.date_range(DAY, f"{DAY} 23:55", freq="5min"))
+    station.loc[f"{DAY} 14:30"], station.loc[f"{DAY} 15:30"] = 2.0, 6.0
+    table, messages = warnings_of(fill_in_missing_metdata, station, {"precipitation": "Rain"},
+                                  pd.date_range(f"{DAY} 15:00", periods=1, freq="1h"), "5min", "time")
+    assert table["Rain"].tolist() == [6] and messages == []
+
+
+@pytest.mark.parametrize("rows, last", [(["00:00"], "00:55"), (["15:00", "16:00"], "16:55")])
+def test_readings_after_the_last_row_do_not_disturb_the_wind_vector(rows, last):
+    rows = pd.DatetimeIndex([f"{DAY} {row}" for row in rows], freq="h")
+    station = pd.DataFrame({"Speed": 2.0, "From": 90.0}, index=pd.date_range(rows[0], f"{DAY} {last}", freq="5min"))
+    station.loc[rows[-1] + pd.Timedelta("31min"):, "From"] = 270.0
+    table = fill_in_missing_metdata(station, {"wind_speed": "Speed", "wind_direction": "From"}, rows, "5min", "time", "vector")
+    assert table["Speed"].tolist() == pytest.approx([2] * len(rows)) and table["From"].tolist() == pytest.approx([90] * len(rows))
+
+
+@pytest.mark.parametrize("hours", [1, 3])
+@pytest.mark.parametrize("morning, afternoon, half_day, usual, in_file, in_rows", [("1min", "10min", "14:00", "1min", 6, 60),
+                                                                                  ("10min", "1min", "21:00", "10min", 60, 6)])
+def test_a_wrong_rain_total_is_reported(warnings_of, hours, morning, afternoon, half_day, usual, in_file, in_rows):
+    # One interval cannot fit both halves of this file.
+    change = pd.Timestamp(f"{DAY} {half_day}")
+    readings = pd.date_range(DAY, change, freq=morning).append(pd.date_range(change, freq=afternoon, periods=61)[1:])
+    if afternoon == "10min":
+        readings = readings[readings.day == 13]
+    def totals(start):
+        table, messages = warnings_of(fill_in_missing_metdata, pd.DataFrame({"Rain": 1.0}, index=readings), {"precipitation": "Rain"},
+                                      pd.date_range(start, periods=hours, freq="20min"), usual, "time")
+        return table["Rain"].tolist(), [message[:message.index(". ") + 1] for message in messages]
+    assert totals(change - pd.Timedelta("3h")) == ([in_rows / 3] * hours, [])
+    assert totals(change + pd.Timedelta("10min")) == ([in_rows / 3] * hours, [
+        f"The station file has {in_file * hours // 3} of precipitation during the run, and the output has {in_rows * hours // 3}."])
+
+
+@pytest.mark.parametrize("amount", [1.0, 0.3, 0.01])
+@pytest.mark.parametrize("wet, warns", [(49, True), (50, False)])
+def test_filled_rain_is_reported_above_two_percent_of_the_file(warnings_of, wet, warns, amount):
+    readings = pd.date_range(DAY, f"{DAY} 05:00", freq="1min").delete(2)  # Filling the missing one adds one amount.
+    rain = pd.DataFrame({"Rain": (np.arange(len(readings)) < wet) * amount}, index=readings)
+    table, messages = warnings_of(fill_in_missing_metdata, rain, {"precipitation": "Rain"}, pd.date_range(DAY, periods=4, freq="h"), "1min", "time")
+    assert table["Rain"].sum() == pytest.approx((wet + 1) * amount) and len(messages) == warns
+
+
 def test_a_gap_in_the_station_file_is_filled(command):
     readings = pd.date_range(DAY, f"{DAY} 23:55", freq="5min")
     readings = readings[(readings.hour != 17) | (readings.minute < 20)]
     rows = command("16:00", "18:00", station={"AirT_2M": readings.hour + readings.minute / 60}, rows=readings)
-    assert rows["Temp"].to_numpy() == pytest.approx([16.46, 17.46, 18.46], abs=0.011) and (rows["Precip"] == 3).all()
+    assert rows["Temp"].to_numpy() == pytest.approx([16.04, 17.04, 18.04], abs=0.011) and (rows["Precip"] == 3).all()
 
 
 def test_a_slow_station_does_not_change_the_hourly_values_of_other_sources(command, archive):
