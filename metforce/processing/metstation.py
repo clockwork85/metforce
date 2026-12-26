@@ -93,13 +93,26 @@ def build_metstation_df(met_key: Dict[str, str], metdata: pd.DataFrame, date_ran
                 raise e
     return met_station_df
 
-def _grid_origin(readings: pd.DatetimeIndex, date_range: pd.DatetimeIndex, metstation_freq: str) -> pd.Timestamp:
+def _usual_interval(readings: pd.DatetimeIndex) -> pd.Timedelta | None:
+    """The most common time between readings in the whole file, so that it does not depend on the hours of the run."""
+    intervals = readings.sort_values().to_series().diff()
+    intervals = intervals[intervals > pd.Timedelta(0)]
+    return None if intervals.empty else intervals.mode().iloc[0]
+
+def _warn_if_rain_changed(rain: pd.Series, steps: pd.Series, date_range: pd.DatetimeIndex, half: pd.Timedelta) -> None:
+    """Warn if the rain in the output rows differs by more than 2% from the rain in the station file."""
+    during_run = (rain.index > date_range[0] - half) & (rain.index <= date_range[-1] + half)
+    in_file, in_steps = rain[during_run].sum(), steps.reindex(date_range).sum()
+    if abs(in_steps - in_file) > 0.02 * in_file * (1 + 1e-9):  # Exactly 2% stays below it in spite of rounding.
+        logger.warning(f"The station file has {in_file:.4g} of precipitation during the run, and the output has {in_steps:.4g}. "
+                       f"Missing readings are filled in, and readings at irregular times can be skipped or counted twice.")
+
+def _grid_origin(readings: pd.DatetimeIndex, date_range: pd.DatetimeIndex, step: pd.Timedelta) -> pd.Timestamp:
     """
     Midnight, or the first output time if more readings are on that grid (such as every hour at half past).
     The readings from one before the run to one after it decide, or else those of the whole file.
     """
     start, midnight = date_range[0], readings.min().normalize()
-    step = midnight + to_offset(metstation_freq) - midnight
 
     def advantage(times):
         on_grid = [((times - origin) % step == pd.Timedelta(0)).sum() for origin in (start, midnight)]
@@ -125,9 +138,29 @@ def fill_in_missing_metdata(
     # map raw column name -> parameter name (e.g., 'Precip' -> 'precipitation')
     col_to_param: dict[str, str] = {v: k for k, v in met_key.items()}
 
+    # A row belongs to its time, like the sun's position and the NLDAS-2 values beside it. So it takes the readings
+    # from half a step before its time up to half a step after it. See docs/What_Each_Row_Means.md.
+    row_step = date_range[0] + date_range.freq - date_range[0]
+    half = row_step / 2
+
+    def for_each_row(readings, how):
+        rows = readings.resample(date_range.freq, origin=date_range[0] - half, closed="right", label="left").aggregate(how)
+        return rows.set_axis(rows.index + half)
+
     # interpolate at native cadence
-    grid = metdata.resample(metstation_freq, origin=_grid_origin(metdata.index, date_range, metstation_freq)).asfreq().index
-    met_native = metdata.reindex(metdata.index.union(grid)).interpolate(method=interp_method).reindex(grid)
+    def at_every(step: pd.Timedelta) -> pd.DataFrame:
+        times = metdata.resample(step, origin=_grid_origin(metdata.index, date_range, step)).asfreq().index
+        # The file can end with readings at odd times. Rows after the last regular time use them as they are.
+        end_of_row = date_range[0] + half - (date_range[0] + half - times[-1]) // row_step * row_step
+        times = times.union(metdata.index[metdata.index > end_of_row])
+        return metdata.reindex(metdata.index.union(times)).interpolate(method=interp_method).reindex(times)
+
+    setting = date_range[0] + to_offset(metstation_freq) - date_range[0]
+    usual = _usual_interval(metdata.index) or setting
+    if usual != setting:
+        logger.warning(f"The station file usually has a reading every {usual}, but metstation_freq is {metstation_freq}. "
+                       f"Precipitation uses the time in the file, and everything else the shorter of the two.")
+    met_native = at_every(min(usual, setting))
 
     # default aggregation: mean; precipitation -> sum
     aggregation_methods = {
@@ -135,8 +168,13 @@ def fill_in_missing_metdata(
         for col in met_native.columns
     }
 
-    # aggregate to output cadence, in steps that begin at the first output time
-    met_agg = met_native.resample(date_range.freq, origin=date_range[0]).aggregate(aggregation_methods)
+    met_agg = for_each_row(met_native, aggregation_methods).reindex(date_range)
+    rain = met_key.get("precipitation")
+    if rain in metdata.columns:
+        if usual > setting:
+            # An amount counts once, so between slower readings it is not interpolated.
+            met_agg[rain] = for_each_row(at_every(usual)[rain], "sum").reindex(date_range)
+        _warn_if_rain_changed(metdata[rain], met_agg[rain], date_range, half)
     logger.trace(f"metdata after resample: {met_agg}")
 
     # optional: vector-mean wind override
@@ -154,19 +192,19 @@ def fill_in_missing_metdata(
             u_series = pd.Series(u_native, index=met_native.index)
             v_series = pd.Series(v_native, index=met_native.index)
 
-            u_bar = u_series.resample(date_range.freq, origin=date_range[0]).mean().reindex(date_range)
-            v_bar = v_series.resample(date_range.freq, origin=date_range[0]).mean().reindex(date_range)
+            u_bar = for_each_row(u_series, "mean").reindex(date_range)
+            v_bar = for_each_row(v_series, "mean").reindex(date_range)
 
             spd_vec = np.hypot(u_bar, v_bar)
             dir_vec = (np.degrees(np.arctan2(-u_bar, -v_bar)) % 360.0)
             dir_vec = dir_vec.where(spd_vec >= float(calm_threshold_mps), np.nan)
 
-            met_agg.loc[:, spd_col] = spd_vec.to_numpy()
-            met_agg.loc[:, dir_col] = dir_vec.to_numpy()
+            met_agg.loc[:, spd_col] = spd_vec
+            met_agg.loc[:, dir_col] = dir_vec
         else:
             logger.debug("Vector-mean requested but wind columns not present; using scalar means.")
 
-    return met_agg.reindex(date_range)
+    return met_agg
 
 # Read Met Data
 def read_metstation_data(metfile: str) -> Union[pd.DataFrame, None]:

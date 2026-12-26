@@ -38,6 +38,9 @@ Direct and Diffuse Shortwave Radiation are by default calculated from the Global
 
 ## Data Columns and Units
 
+Each row describes the weather at its time. [What each row means](docs/What_Each_Row_Means.md) has the rules for this, and what to
+check before you add a data source or a column.
+
 Each data column in the dataset is associated with a specific unit. The following table provides a mapping of the columns to their units:
 
 | Column Key (toml) | Column Name (met) | Unit |

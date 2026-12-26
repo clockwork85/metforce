@@ -154,10 +154,10 @@ def test_fill_in_missing_metdata_resampling():
     result = fill_in_missing_metdata(metdata, met_key, date_range, "15min", "linear")
 
     # Check the precipitation values
-    assert np.allclose(result["precipitation"].values, [0.4, 0.8, 0.0, 1.6], atol=1e-5)
+    assert np.allclose(result["precipitation"].values, [0.3, 0.7, 0.2, 1.2], atol=1e-5)
 
     # Check the temperature values
-    expected_temp = [20.25, 21.75, 23.75, 25.75]
+    expected_temp = [20, 21.75, 23, 25.25]
     assert np.allclose(result["temperature"].values, expected_temp, atol=1e-5)
 
 

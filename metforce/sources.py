@@ -1,3 +1,7 @@
+"""
+The data sources. Before you add one, read docs/What_Each_Row_Means.md: a row belongs to its time, and every source
+has to give its values for that time.
+"""
 from abc import ABC
 from enum import Enum
 from typing import Callable
