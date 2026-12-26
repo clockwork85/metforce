@@ -152,6 +152,18 @@ def decompose_shortwave(
     else:
         raise ValueError(f"Unknown pvlib decomposition method {method!r}")
 
+    # An hour without a neighbor has no change of clearness, and these models then give no value.
+    # They have a setting for that case.
+    if m in ("dirint", "dirindex") and use_delta_kt_prime:
+        dni = pd.Series(dni, index=times)
+        alone = dni.isna() & (ghi > 0) & (zenith <= max_zenith)
+        if alone.any():
+            dni = dni.where(~alone, decompose_shortwave(
+                ghi, zenith, method, latitude=latitude, longitude=longitude, elevation_m=elevation_m,
+                pressure_pa=p_pa, temp_dew_c=td_c, use_delta_kt_prime=False,
+                min_cos_zenith=min_cos_zenith, max_zenith=max_zenith,
+            )["direct_shortwave"])
+
     # --- finish: compute DHI if needed; clip non-negatives; return ---------------
     dni = pd.Series(dni, index=times, name="direct_shortwave").fillna(0.0).clip(lower=0.0)
 

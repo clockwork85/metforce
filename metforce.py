@@ -17,7 +17,8 @@ from metforce.logger_config import logger, set_loglevel
 from metforce.output import create_header, write_met_data, build_netcdf_dataset, write_netcdf, write_outputs
 from metforce.processing import merge_and_prepare_for_output
 from metforce.processing.metstation import read_metstation_data
-from metforce.sources import Source, source_strategies
+from metforce.processing.util import hours_within
+from metforce.sources import Source, check_sources, source_strategies
 
 
 # -----------------------------------------------------------------------------
@@ -46,14 +47,24 @@ def process_met_data(
     2. Read any provided **met‑station** CSV (can be *None*).
     3. Dispatch to each *source strategy* with a tailored *kwargs* dict.
     4. Merge per‑source DataFrames → final forcing table.
+
+    Without *interp_method*, only the station's rows at the output times are used.
     """
 
     # 1 ▸ Build the master timeline ------------------------------------------------
-    date_range = pd.date_range(start_range, end_range, freq=freq)
+    check_sources(parameters, station=bool(metfile), pull_nldas2=pull_nldas2)
+    steps = date_range = pd.date_range(start_range, end_range, freq=freq)
+    if steps.empty:
+        raise ValueError(f'There is no output time from start_range {start_range} to end_range {end_range} '
+                         f'with freq = "{freq}".')
     logger.debug(f"Generated {len(date_range)} timestamps between {start_range} and {end_range} using freq={freq!r}")
 
     # 2 ▸ Read local met‑station data (if provided) --------------------------------
     metdata = read_metstation_data(metfile)
+
+    # Longer steps are calculated hour by hour, because the split of the sunlight depends on the sun's position.
+    if metdata is None or interp_method is not None:
+        date_range = hours_within(steps)
 
     # 3 ▸ Prepare per‑source argument maps ----------------------------------------
     dataframes: Dict[str, pd.DataFrame | None] = {}
@@ -111,7 +122,7 @@ def process_met_data(
         dataframes[source] = strategy.process_data(**source_args[source])
 
     # 5 ▸ Merge all streams → final df -------------------------------------------
-    met_df = merge_and_prepare_for_output(parameters, dataframes)
+    met_df = merge_and_prepare_for_output(parameters, dataframes, None if date_range is steps else steps)
     logger.info("Meteorological forcing dataframe built with %d rows and %d columns", *met_df.shape)
     return met_df
 

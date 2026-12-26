@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Union, Tuple
 import numpy as np
 import pandas as pd
 import pytz
+from pandas.tseries.frequencies import to_offset
 
 from metforce.data_types import Parameters
 from metforce.logger_config import logger
@@ -92,6 +93,21 @@ def build_metstation_df(met_key: Dict[str, str], metdata: pd.DataFrame, date_ran
                 raise e
     return met_station_df
 
+def _grid_origin(readings: pd.DatetimeIndex, date_range: pd.DatetimeIndex, metstation_freq: str) -> pd.Timestamp:
+    """
+    Midnight, or the first output time if more readings are on that grid (such as every hour at half past).
+    The readings from one before the run to one after it decide, or else those of the whole file.
+    """
+    start, midnight = date_range[0], readings.min().normalize()
+    step = midnight + to_offset(metstation_freq) - midnight
+
+    def advantage(times):
+        on_grid = [((times - origin) % step == pd.Timedelta(0)).sum() for origin in (start, midnight)]
+        return on_grid[0] - on_grid[1]
+
+    around_run = readings[(readings >= start - step) & (readings < date_range[-1] + date_range.freq + step)]
+    return start if (advantage(around_run) or advantage(readings)) > 0 else midnight
+
 def fill_in_missing_metdata(
         metdata: pd.DataFrame,
         met_key: Dict[str, str],
@@ -110,7 +126,8 @@ def fill_in_missing_metdata(
     col_to_param: dict[str, str] = {v: k for k, v in met_key.items()}
 
     # interpolate at native cadence
-    met_native = metdata.resample(metstation_freq).interpolate(method=interp_method)
+    grid = metdata.resample(metstation_freq, origin=_grid_origin(metdata.index, date_range, metstation_freq)).asfreq().index
+    met_native = metdata.reindex(metdata.index.union(grid)).interpolate(method=interp_method).reindex(grid)
 
     # default aggregation: mean; precipitation -> sum
     aggregation_methods = {
@@ -118,8 +135,8 @@ def fill_in_missing_metdata(
         for col in met_native.columns
     }
 
-    # aggregate to output cadence
-    met_agg = met_native.resample(date_range.freq).aggregate(aggregation_methods)
+    # aggregate to output cadence, in steps that begin at the first output time
+    met_agg = met_native.resample(date_range.freq, origin=date_range[0]).aggregate(aggregation_methods)
     logger.trace(f"metdata after resample: {met_agg}")
 
     # optional: vector-mean wind override
@@ -137,8 +154,8 @@ def fill_in_missing_metdata(
             u_series = pd.Series(u_native, index=met_native.index)
             v_series = pd.Series(v_native, index=met_native.index)
 
-            u_bar = u_series.resample(date_range.freq).mean().reindex(date_range)
-            v_bar = v_series.resample(date_range.freq).mean().reindex(date_range)
+            u_bar = u_series.resample(date_range.freq, origin=date_range[0]).mean().reindex(date_range)
+            v_bar = v_series.resample(date_range.freq, origin=date_range[0]).mean().reindex(date_range)
 
             spd_vec = np.hypot(u_bar, v_bar)
             dir_vec = (np.degrees(np.arctan2(-u_bar, -v_bar)) % 360.0)

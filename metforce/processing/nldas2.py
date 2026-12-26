@@ -242,6 +242,7 @@ def pull_nldas2_files(
         logger.debug(f"Downloaded {len(local_files)} files to {tmp_path}")
 
     # Step 4: parse each file name -> datetime
+    wanted = set(nldas2_dates)
     for fpath in local_files:
         fn = Path(fpath).name
         # Example: NLDAS_FORA0125_H.A20250101.0000.020.nc
@@ -260,7 +261,7 @@ def pull_nldas2_files(
             file_dt = datetime.datetime(yyyy, mm, dd, HH, MN)
 
             # We only store it if it's in nldas2_dates
-            if file_dt in nldas2_dates:
+            if file_dt in wanted:
                 results[file_dt] = str(Path(fpath).absolute())
         except Exception as e:
             logger.warning(f"Could not parse date/time from {fn}: {e}")
@@ -390,6 +391,15 @@ def process_nldas2_data(
         logger.debug("No nldas2 parameters or no dates needed - returning None.")
         return None
 
+    start, hour = date_range[0], pd.Timedelta("1h")
+    step = hour if date_range.freq is None else start + date_range.freq - start
+    # The rain of an hour can go into the first of several shorter steps. Other values cannot.
+    rain_only = nldas2_params == ["precipitation"] and hour % step == pd.Timedelta(0)
+    if start != start.floor("h") or not (step % hour == pd.Timedelta(0) or rain_only):
+        raise ValueError(f"NLDAS-2 has one value for each whole hour. This run starts at {start:%H:%M} with steps of "
+                         f"{step / hour:g} h. Start on a whole hour with a freq of whole hours, such as "
+                         '"1h", or use another source for ' + ", ".join(nldas2_params) + ".")
+
     # With cleanup, this run downloads into a folder of its own, which is removed after
     # reading. Other files in tmp_data_folder, also those of other runs, are never touched.
     download_folder = contextlib.nullcontext(tmp_data_folder)
@@ -401,29 +411,34 @@ def process_nldas2_data(
     with download_folder as folder:
         # Pull the files (one file per hour)
         nldas2_files_dict = pull_nldas2_files(nldas2_dates, folder, **ea_search_kwargs)
-        if not nldas2_files_dict:
-            logger.warning("No NLDAS2 files returned by earthaccess!")
-            return None
+        missing = [date for date in nldas2_dates if date.minute == 0 and date not in nldas2_files_dict]
+        if missing or not nldas2_files_dict:
+            raise ValueError(f"NLDAS-2 has no file for {min(missing or nldas2_dates):%Y-%m-%d %H:%M} UTC "
+                             f"({len(missing or nldas2_dates)} missing in this run). It has one file for each "
+                             "hour, up to a few days ago. Change start_range or end_range.")
 
         # Build final DF
         nldas2_df = build_nldas2_df(nldas2_params, nldas2_files_dict, latitude, longitude)
+        gaps = nldas2_df.isna()
+        if gaps.any(axis=None):
+            when = gaps.index[gaps.any(axis=1)][0]
+            raise ValueError(f"NLDAS-2 has no value at {when:%Y-%m-%d %H:%M} UTC for "
+                             f"{', '.join(gaps.columns[gaps.loc[when]])} at this location.")
 
     if nldas2_df.empty:
         logger.warning("NLDAS2 DataFrame is empty after build.")
         return None
 
+    if step < hour:
+        return nldas2_df.reindex(date_range, fill_value=0.0)
+
     # Phase 1.5: if needed, coarsen to the desired cadence.
     # (No effect when source cadence == target cadence.)
-    try:
-        nldas2_df = _coarsen_nldas2_df_to_date_range(
-            nldas2_df, date_range, nldas2_params,
-            wind_avg_method=wind_avg_method,
-            calm_threshold_mps=calm_threshold_mps,
-        )
-    except Exception as exc:
-        logger.debug(f"Skipping NLDAS coarsening due to {exc!r}")
-
-    return nldas2_df
+    return _coarsen_nldas2_df_to_date_range(
+        nldas2_df, date_range, nldas2_params,
+        wind_avg_method=wind_avg_method,
+        calm_threshold_mps=calm_threshold_mps,
+    )
 
 def _coarsen_nldas2_df_to_date_range(
     df: pd.DataFrame,
@@ -442,7 +457,9 @@ def _coarsen_nldas2_df_to_date_range(
     returns `df.reindex(date_range)` with no aggregation.
     """
     # If target freq equals source, just align index
-    src_freq = pd.infer_freq(df.index)
+    if df.index.equals(date_range):
+        return df.reindex(date_range)
+    src_freq = pd.infer_freq(df.index) if len(df) > 2 else None
     tgt_freq = date_range.freqstr if date_range.freq is not None else None
     if src_freq == tgt_freq or tgt_freq is None:
         return df.reindex(date_range)

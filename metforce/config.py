@@ -221,6 +221,17 @@ class MetforceConfig(BaseModel):
                 logger.debug(f"Parameter {p} missing; using default")
                 parameters[p] = dict(default_met[p])
 
+        # One calculation gives direct and diffuse, so a part without a source follows the other one.
+        direct, diffuse = parameters["direct_shortwave"], parameters["diffuse_shortwave"]
+        if diffuse.get("source") is None and str(direct.get("source")).lower().startswith(("pvlib_", "global_")):
+            diffuse["source"] = direct["source"]
+        elif direct.get("source") is None and str(diffuse.get("source")).lower().startswith("pvlib_"):
+            direct["source"] = diffuse["source"]
+        elif direct.get("source") is None and str(diffuse.get("source")).startswith("global_"):
+            raise ValueError(f'diffuse_shortwave has source = "{diffuse["source"]}", but direct_shortwave has no source. '
+                             'The share of the direct part decides a fixed split. Give direct_shortwave a source, '
+                             'such as "global_80%".')
+
         # Fill per-parameter source/key/fraction defaults
         for param, settings in parameters.items():
             source = settings.get("source")
@@ -230,9 +241,9 @@ class MetforceConfig(BaseModel):
                     settings["source"] = default_longwave_source
             if settings["source"] == "met" and not settings.get("key"):
                 settings["key"] = default_met_keys[param]
-            if source == "global_fraction" and not settings.get("fraction"):
+            if source == "global_fraction" and settings.get("fraction") is None:
                 settings["fraction"] = default_global_fraction[param]["fraction"]
-            if source == "global_coszenith" and param == "direct_shortwave" and not settings.get("fraction"):
+            if source == "global_coszenith" and param == "direct_shortwave" and settings.get("fraction") is None:
                 settings["fraction"] = default_global_coszenith[param]["fraction"]
             if settings["source"] == "hrrr" and param != "downwelling_lwir":
                 raise ValueError(f'source = "hrrr" works for downwelling_lwir only, not for {param}.')

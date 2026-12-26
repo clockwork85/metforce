@@ -60,6 +60,26 @@ class Source(Enum):
     BRUNT = "brunt"
 
 
+def check_sources(parameters: Parameters, *, station: bool, pull_nldas2: bool) -> None:
+    """Stop before any download when a source is not available or the sunlight split is not clear."""
+    def users(source: str) -> str:
+        return ", ".join(name for name, settings in parameters.items() if settings["source"] == source)
+
+    if users("nldas2") and not pull_nldas2:
+        raise ValueError(f'These parameters have source = "nldas2", but pull_nldas2 is false: {users("nldas2")}. '
+                         "Set pull_nldas2 = true under [optional], or give them another source.")
+    if users("met") and not station:
+        raise ValueError(f'These parameters have source = "met", but there is no station file: {users("met")}. '
+                         "Set metfile under [optional], or give them another source. "
+                         'A weather parameter that is missing under [parameters] also gets source = "met".')
+    direct, diffuse = (parameters.get(name, {}).get("source", "met") for name in ("direct_shortwave", "diffuse_shortwave"))
+    kinds = {"a fixed share" if source == "global_fraction" or source.endswith("%") else source.lower() for source in (direct, diffuse)}
+    if len(kinds) > 1 and "met" not in kinds:
+        raise ValueError(f'direct_shortwave has source = "{direct}" and diffuse_shortwave has source = "{diffuse}". '
+                         "One calculation gives both parts. Give both the same source, or both a fixed share, "
+                         'such as "global_80%" for direct_shortwave and "global_20%" for diffuse_shortwave.')
+
+
 source_strategies = {
     # First, so that a site or date without HRRR stops before the longer downloads.
     Source.HRRR.value: HRRRDataSourceStrategy(),
