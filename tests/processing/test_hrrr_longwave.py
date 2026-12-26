@@ -1,7 +1,8 @@
 """downwelling_lwir from HRRR, and when it is the default."""
-from pathlib import Path
+import os
 import runpy
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -76,6 +77,7 @@ def test_an_hour_that_no_row_uses_is_not_needed(archive, tmp_path):
     assert sorted(calls) == [tile_url(HOURS[i], point) for i in (0, 2, 3)]
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
 def test_a_download_folder_that_cannot_be_written_is_named(archive, tmp_path):
     folder = tmp_path / "cache-hrrr"
     folder.mkdir()
@@ -165,6 +167,7 @@ def test_hrrr_is_the_default_where_no_station_measured_longwave():
     # A run with a station after one without: no default is remembered from the other.
     assert sources({"metfile": "station.xlsx"})["downwelling_lwir"] == "met"
     assert sources({"metfile": ""}, {"zenith": {"source": "pvlib"}})["downwelling_lwir"] == "hrrr"
+    assert sources({"metfile": ""}) == sources({})
     assert sources({"metfile": "station.xlsx"}, {"zenith": {"source": "pvlib"}})["downwelling_lwir"] == "met"
     assert sources()["downwelling_lwir"] == "hrrr"
     assert repr((defaults.default_met, defaults.default_met_grib)) == before

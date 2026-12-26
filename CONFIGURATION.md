@@ -134,9 +134,10 @@ for NLDAS-2 in clear hours, and 23.0 and 21.6 in cloudy hours.
 
 With a `freq` below one hour, values between whole hours lie on a straight line.
 HRRR covers the continental United States. Its files have longwave from August 23,
-2016, 14:00 UTC. In 2016 and 2017 some hours are missing, most of them in the
-first weeks. A site outside it, an earlier start or a missing hour stops the run
-with a message. No hour is filled in or taken from another source.
+2016, 14:00 UTC. Some hours are missing until July 2018: about one in ten in the
+first four weeks, fewer later, and about three days in November 2016. A site
+outside it, an earlier start or a missing hour stops the run with a message. No
+hour is filled in or taken from another source.
 
 The downloads are small and need no account. They are kept in the same folder as
 those of the air profiles below.

@@ -22,7 +22,7 @@ def _longwave(cache: air.Cache, point: air.GridPoint, hour: pd.Timestamp) -> flo
     def tile(level, field):  # HRRR's surface files, which have more hours than the pressure files
         return air.read_tile(cache, hour, point, level, field, product="sfc")
 
-    def full_file(level, field):
+    def full_file(level, field):  # the pressure file, the only one with a few hours of 2016
         return air.grib_reader(cache, hour, point)(level, field)
 
     for read in (tile, full_file):

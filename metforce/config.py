@@ -207,7 +207,7 @@ class MetforceConfig(BaseModel):
             parameters = vals["parameters"]
 
         # If neither parameters nor metfile -> GRIB/NLDAS defaults
-        if parameters is None and metfile is None:
+        if parameters is None:
             logger.info("No parameters specified and no metfile; using NLDAS2 defaults, with longwave from HRRR")
             vals["parameters"] = default_met_grib
             parameters = vals["parameters"]
