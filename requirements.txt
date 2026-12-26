@@ -13,8 +13,8 @@ pandas>=2.2.3
 polars>=1.10
 # Before 0.16, pvlib could split the sunlight of the first and last daylight hour differently.
 pvlib>=0.16.2
-pydantic>=2.9
 pyarrow>=17
+pydantic>=2.9
 pytz>=2024.2
 requests>=2.32
 scipy>=1.14

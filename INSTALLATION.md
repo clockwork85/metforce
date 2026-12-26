@@ -44,7 +44,7 @@ This installs MetForce from this folder, with the packages in `requirements.txt`
 
 In a new terminal, activate the environment again before you run MetForce.
 
-After a `git pull`, run the `install -e .` line of your way again. It adds packages that a new version needs.
+After a `git pull`, run the `install -e .` line that you used again. It adds packages that a new version needs.
 
 ## Step 3: Check the Installation
 
@@ -58,10 +58,16 @@ To run the tests, install two more packages with `uv pip install pytest pytest-m
 
 ## Step 4: Log In for NLDAS-2
 
-NLDAS-2 needs a free [NASA Earthdata account](https://urs.earthdata.nasa.gov/). Without a login on this computer, MetForce asks for the user name and password when it downloads. To store them, put this line in the file `~/.netrc`, which only you should be able to read:
+NLDAS-2 needs a free [NASA Earthdata account](https://urs.earthdata.nasa.gov/). Without a login on this computer, MetForce asks for the user name and password when it downloads. To store them, put this line in the file `~/.netrc`:
 
 ```
 machine urs.earthdata.nasa.gov login YOUR_NAME password YOUR_PASSWORD
+```
+
+Then make sure that only you can read it. Otherwise it may be ignored:
+
+```bash
+chmod 600 ~/.netrc
 ```
 
 HRRR, weather station files and calculated values need no account.

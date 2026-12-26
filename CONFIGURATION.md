@@ -142,19 +142,17 @@ Both were compared with measurements at the seven SURFRAD stations of NOAA, eigh
 hours on every tenth day from 2021 to 2024. The table has the differences at the
 nearest grid point in W/m². A clear hour has at most 5% cloud in HRRR.
 
-| Hours                | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
-|----------------------|------------------------|---------------------------|---------------|------------------|
-| Clear nights (1,862) | 17.8                   | 25.4                      | -9.8          | -10.6            |
-| Clear days (1,799)   | 21.0                   | 22.7                      | -13.2         | -3.1             |
-| All clear (3,661)    | 19.4                   | 24.1                      | -11.5         | -6.9             |
-| Cloudy (4,425)       | 24.7                   | 27.9                      | -9.2          | -8.5             |
+| Hours          | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
+|----------------|------------------------|---------------------------|---------------|------------------|
+| Clear (3,661)  | 19.4                   | 24.1                      | -11.5         | -6.9             |
+| Cloudy (4,425) | 24.7                   | 27.9                      | -9.2          | -8.5             |
 
-HRRR had the smaller root mean square in clear hours at all seven stations, and in
-cloudy hours at six. Its average is too low. Part of that comes from one station:
-at Desert Rock, Nevada, both sources were about 27 W/m² low until April 2023 and
-about 10 after that, so its sensor probably read too high. Without those months,
-the clear hours have a root mean square of 16.3 for HRRR and 22.4 for NLDAS-2, and
-an average of -9.4 and -3.8.
+HRRR had the smaller root mean square in clear hours at all seven stations, and
+in cloudy hours at six. Its average is too low. Part of that comes from one
+station: at Desert Rock, Nevada, both sources were about 27 W/m² low until April
+2023 and about 10 after that, so its sensor probably read too high. Without those
+months, the clear hours have a root mean square of 16.3 for HRRR and 22.4 for
+NLDAS-2, and an average of -9.4 and -3.8.
 
 The stations are all in the continental United States, none of them on the Gulf
 coast. HRRR before December 2020 was an older version and was not compared. If a
