@@ -18,7 +18,7 @@ Data generation primarily comes from two sources:
 
 1. **Meteorological weather stations:** Data from local weather stations provide detailed and accurate meteorological data.
 
-2. **NASA NLDAS Data:** The North American Land Data Assimilation System (NLDAS) is a collaboration project between NASA and several other organizations to provide high-quality, high-resolution data on various environmental and meteorological variables over North America in GRIB formatted files.
+2. **NASA NLDAS Data:** The North American Land Data Assimilation System (NLDAS) is a collaboration project between NASA and several other organizations to provide high-quality, high-resolution data on various environmental and meteorological variables over North America.
 
 Additionally, MetForce utilizes PVLib, a popular open-source library, to calculate zenith and azimuth data. 
 
@@ -26,7 +26,7 @@ All these data sources and their specifics are controlled using a `.toml` config
 
 ## Features
 
-* **Versatile Data Source Mapping:** MetForce allows each column to be assigned to a different data source (e.g., grib files, met stations, pvlib, derived from another column, or a custom source). This versatility allows you to create comprehensive datasets, which incorporate the best-available data from a variety of sources. 
+* **Versatile Data Source Mapping:** MetForce allows each column to be assigned to any data source that supports it (e.g., NLDAS-2, HRRR, met stations, pvlib, or derived from another column). This versatility allows you to create comprehensive datasets, which incorporate the best-available data from a variety of sources.
 
 * **Flexible Interpolation:** Utilizing the power of pandas DataFrames, MetForce lets you apply any pandas-based interpolation on the input data. The default is time interpolation, a form of linear interpolation considering time, but you can use any method that fits your specific needs.
 
@@ -34,7 +34,7 @@ All these data sources and their specifics are controlled using a `.toml` config
 
 ## Radiation Estimation
 
-As a rule of thumb, unless Diffuse and Direct Shortwave Radiation are provided, they are calculated as 20% and 80% of the Global Radiation, respectively. These numbers can be changed in the configuration file. 
+Without a station file, Direct and Diffuse Shortwave Radiation are by default calculated from the Global Radiation with the `dirindex` method of pvlib. A station file must supply all three. [CONFIGURATION.md](CONFIGURATION.md) lists the other methods.
 
 ## Data Columns and Units
 
