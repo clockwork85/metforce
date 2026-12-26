@@ -186,3 +186,5 @@ default_col_names["downwelling_lwir"] = "LWdwn"
 default_col_names["zenith"] = "Zenith"
 default_col_names["azimuth"] = "Azimuth"
 
+# The frame that the writers get: the columns of a .met file, and the direct shortwave on flat ground
+output_columns = [*default_col_names, "direct_horizontal"]

@@ -14,6 +14,12 @@ def _to_numpy(x: Iterable) -> np.ndarray:
         raise ValueError("speed and direction must be 1-D arrays")
     return arr
 
+def wind_from_direction(east: float, north: float) -> float:
+    """Where the wind comes from, in degrees clockwise from north. Zero when there is no wind."""
+    if east == 0 and north == 0:
+        return 0.0
+    return float(np.degrees(np.arctan2(-east, -north)) % 360.0)
+
 def _spd_dir_to_uv(speed: pd.Series, from_dir_deg: pd.Series) -> tuple[pd.Series, pd.Series]:
     """Convert meteorological FROM-direction (deg) + speed (m/s) → components u (east), v (north)."""
     th = np.deg2rad(from_dir_deg.astype(float))

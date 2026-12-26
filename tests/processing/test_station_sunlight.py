@@ -116,7 +116,7 @@ def test_a_fixed_split_has_no_beam_before_sunrise(command, split):
     settings = "\n".join(f'[parameters.{part}_shortwave]\nsource = "{source}"' for part, source in zip(("direct", "diffuse"), split))
     sun = command({"PSP_Total": 25.0}, settings, hours=(12, 13, 14))
     assert sun.zenith[0] > 90 and sun.direct_shortwave[0] == 0 and sun.diffuse_shortwave[0] == 25
-    assert 0 < sun.direct_shortwave[2] < 25
+    assert sun.direct_shortwave[2] + sun.diffuse_shortwave[2] == pytest.approx(25, abs=0.011) and sun.direct_shortwave[2] > 0
 
 
 def fixed_split(split, zenith):

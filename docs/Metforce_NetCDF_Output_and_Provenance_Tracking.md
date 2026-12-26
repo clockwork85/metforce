@@ -420,7 +420,7 @@ To convert NetCDF to text format, use the `nc_to_met` script:
 nc_to_met my_data.nc -o output_file.met
 ```
 
-This reads the NetCDF file, extracts all the data variables, and writes them to a text file in MetForce's standard format. The script automatically handles unit conversions (Pascal to millibar for pressure, fraction to percent for humidity) and includes all required empty columns for compatibility with legacy tools.
+This reads the NetCDF file, extracts all the data variables, and writes them to a text file in MetForce's standard format. The script automatically handles unit conversions (Pascal to millibar for pressure, fraction to percent for humidity) and includes all required empty columns for compatibility with legacy tools. It stops with a message if the NetCDF file lacks a column or has missing values.
 
 Note that this conversion necessarily loses information. The text format cannot carry the detailed provenance, instrument specifications, and quality documentation that exist in the NetCDF file. The text file only preserves the data values and basic location information. This is why NetCDF should be your primary format, with text conversion done only when necessary for compatibility.
 
@@ -432,7 +432,7 @@ Going the other direction, you can convert text files to NetCDF to add provenanc
 metforce config_with_text_input.toml
 ```
 
-In this case, MetForce reads the text file as if it were station data and creates a NetCDF file with as much provenance as you specify in the configuration. This is useful for preserving historical datasets with proper documentation.
+In this case, MetForce reads the text file as if it were station data and creates a NetCDF file with as much provenance as you specify in the configuration. This is useful for preserving historical datasets with proper documentation. Do not use the `Direct` column of a `.met` file as a measured `direct_shortwave`: it is on flat ground, and a measured part must be direct normal irradiance.
 
 ---
 

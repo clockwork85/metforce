@@ -669,14 +669,14 @@ def build_netcdf_dataset(
               "long_name": "direct beam irradiance",
               "units": "W m-2", "cell_methods": "time: mean",
               "comment": "Direct beam values (DNI)"})
-        if "direct_horizontal" in met_df or _has_col("zenith"):
-            on_flat_ground = (met_df["direct_horizontal"].to_numpy(dtype=float) if "direct_horizontal" in met_df
-                              else direct_on_flat_ground(pd.Series(direct_vals), pd.Series(_vals_col("zenith"))).to_numpy())
-            _var("surface_direct_downwelling_shortwave_flux_in_air", on_flat_ground,
+        horizontal = _direct_horizontal(met_df)
+        if horizontal is not None:
+            _var("surface_direct_downwelling_shortwave_flux_in_air", horizontal.to_numpy(),
                  {"standard_name": "surface_direct_downwelling_shortwave_flux_in_air",
                   "long_name": "direct shortwave flux on flat ground",
                   "units": "W m-2", "cell_methods": "time: mean",
-                  "comment": "Direct beam times the cosine of the solar zenith angle, for each hour. "
+                  "comment": "Direct beam times the cosine of the solar zenith angle, zero with the sun below "
+                             "the horizon. In steps of several hours, the mean of this product for each hour. "
                              "This is the Direct column of a .met file."})
 
     if _has_col("zenith"):
@@ -863,13 +863,14 @@ def create_header(location_name: str, latitude: float, longitude: float,
     return header
 
 
-def _horizontal_direct(met_df: pd.DataFrame) -> pd.Series:
-    """The direct shortwave on flat ground, calculated here if the frame has only the beam."""
+def _direct_horizontal(met_df: pd.DataFrame) -> pd.Series | None:
+    """The direct shortwave on flat ground, calculated if the frame has only the beam. None without a sun angle."""
     if "direct_horizontal" in met_df:
-        return met_df["direct_horizontal"]
-    if "zenith" not in met_df:
-        raise ValueError("Direct on flat ground needs the solar zenith angle, and there is none.")
-    return direct_on_flat_ground(met_df["direct_shortwave"].astype(float), met_df["zenith"].astype(float))
+        return met_df["direct_horizontal"].astype(float)
+    beam, zenith = (met_df.get(name, met_df.get(default_col_names[name])) for name in ("direct_shortwave", "zenith"))
+    if beam is None or zenith is None:
+        return None
+    return direct_on_flat_ground(beam.astype(float), zenith.astype(float))
 
 
 def write_met_data(met_df: pd.DataFrame, outfile: str, header: str,
@@ -881,7 +882,12 @@ def write_met_data(met_df: pd.DataFrame, outfile: str, header: str,
     the cosine of Zenith itself. In met_df, direct_shortwave is the beam (DNI).
     """
     if "direct_shortwave" in met_df:
-        met_df = met_df.assign(direct_shortwave=_horizontal_direct(met_df)).drop(columns="direct_horizontal", errors="ignore")
+        horizontal = _direct_horizontal(met_df)
+        if horizontal is None:
+            raise ValueError("A .met file has the direct sunlight on flat ground. This data has direct_shortwave, "
+                             "but no zenith to calculate it from.")
+        met_df = met_df.assign(direct_shortwave=horizontal)
+    met_df = met_df.drop(columns="direct_horizontal", errors="ignore")
     logger.info(f"Writing met data to {outfile}")
     max_lengths = {}
 
