@@ -36,7 +36,7 @@ default_met_grib = {
     "global_shortwave": {"source": "nldas2"},
     "diffuse_shortwave": {"source": "pvlib_dirindex"},
     "direct_shortwave": {"source": "pvlib_dirindex"},
-    "downwelling_lwir": {"source": "nldas2"},
+    "downwelling_lwir": {"source": "hrrr"},
     "zenith": {"source": "pvlib"},
     "azimuth": {"source": "pvlib"},
 }

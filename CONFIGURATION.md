@@ -78,7 +78,7 @@ If an optional argument is not provided, these are the defaults:
 | pull_grib       | True                |
 | interp_method   | "time"              |
 
-These are the default data sources for each parameter if you leave something under parameters blank:
+These are the default data sources for each parameter if you leave something under parameters blank. Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
 
 | Parameter         | Default Source |
 |-------------------|----------------|
@@ -108,9 +108,35 @@ This is the default NLDAS GRIB configuration:
 | global_shortwave  | "grib"       |
 | diffuse_shortwave | "global_20%" |
 | direct_shortwave  | "global_80%" |
-| downwelling_lwir  | "grib"       |
+| downwelling_lwir  | "hrrr"       |
 | zenith            | "pvlib"      |
 | azimuth           | "pvlib"      |
+
+### Longwave From the Sky
+
+`downwelling_lwir` can come from the HRRR weather model:
+
+```toml
+[parameters.downwelling_lwir]
+source = "hrrr"
+```
+
+This is the total longwave that HRRR gives at the nearest point of its 3 km grid,
+with its clouds. It is the default when there is no `metfile`. A station's own
+measurement stays the default when there is one. For NLDAS-2, write
+`source = "nldas2"`.
+
+HRRR has a new value every hour. NLDAS-2 longwave changes only every 3 hours. At
+one station in Mississippi (October 11 to November 5, 2022, 624 hours), the
+root mean square difference from the measurement was 10.5 W/m² for HRRR and 17.2
+for NLDAS-2 in clear hours, and 23.0 and 21.6 in cloudy hours.
+
+With a `freq` below one hour, values between whole hours lie on a straight line.
+HRRR covers the continental United States. Its files have longwave from August 23,
+2016, 14:00 UTC, with many hours missing in 2016 and a few until May 2018. A site
+outside it, an earlier start or a missing hour stops the run with a message. No hour is filled in or taken from another source. The
+downloads are kept in the same folder as those of the air profiles below.
+No account is needed.
 
 ### Optional Hourly Air Profiles
 

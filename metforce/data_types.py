@@ -51,7 +51,7 @@ class ParameterConfig(BaseModel):
             )
         )
     """
-    source: str = Field(..., description="Data source: 'met', 'nldas2', 'pvlib_*', etc")
+    source: str = Field(..., description="Data source: 'met', 'nldas2', 'hrrr', 'pvlib_*', etc")
 
     key: str | None = Field(None, description="Column/key name in source data")
     fraction: float | None = Field(None, description="Fraction of global_fraction source")

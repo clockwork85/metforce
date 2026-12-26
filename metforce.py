@@ -10,6 +10,7 @@ import pandas as pd
 
 from pydantic import ValidationError
 
+from metforce.air import AirError
 from metforce.config import parse_config
 from metforce.data_types import Parameters
 from metforce.logger_config import logger, set_loglevel
@@ -58,6 +59,13 @@ def process_met_data(
     dataframes: Dict[str, pd.DataFrame | None] = {}
 
     source_args: Dict[str, Dict[str, Any]] = {
+        Source.HRRR.value: {
+            "parameters": parameters,
+            "date_range": date_range,
+            "latitude": latitude,
+            "longitude": longitude,
+            "tmp_data_folder": tmp_data_folder,
+        },
         Source.NLDAS2.value: {
             "parameters": parameters,
             "metdata": metdata,
@@ -153,33 +161,33 @@ def _cli() -> None:
     )
 
     if cfg.air is not None:
-        from metforce.air import AirError, output_folder, prepare_air, write_hourly_air
+        from metforce.air import cache_folder, prepare_air, write_hourly_air
 
         try:
-            temporary = Path(tmp_data_folder).expanduser().resolve()
-            if temporary == temporary.parent:
-                raise AirError("Choose a tmp_grib_folder below the filesystem root so HRRR can use a sibling folder.")
-            air_cache = output_folder(temporary.with_name(f"{temporary.name}-hrrr"), "Folder for HRRR downloads")
+            air_cache = cache_folder(tmp_data_folder)
             point, air_folder = prepare_air(req, outfile, cfg.air, (met_path, nc_path))
         except (AirError, OSError) as error:
             raise SystemExit(str(error)) from None
 
     # Run the pipeline -----------------------------------------------------------
-    met_df = process_met_data(
-        req.latitude,
-        req.longitude,
-        req.start_range,
-        req.end_range,
-        params,
-        metfile=opt.metfile,
-        tmp_data_folder=tmp_data_folder,
-        cleanup_folder=opt.cleanup_folder,
-        freq=opt.freq,
-        pull_nldas2=getattr(opt, "pull_nldas2", True),
-        interp_method=opt.interp_method,
-        metstation_freq=opt.metstation_freq,
-        elevation=req.elevation,
-    )
+    try:
+        met_df = process_met_data(
+            req.latitude,
+            req.longitude,
+            req.start_range,
+            req.end_range,
+            params,
+            metfile=opt.metfile,
+            tmp_data_folder=tmp_data_folder,
+            cleanup_folder=opt.cleanup_folder,
+            freq=opt.freq,
+            pull_nldas2=getattr(opt, "pull_nldas2", True),
+            interp_method=opt.interp_method,
+            metstation_freq=opt.metstation_freq,
+            elevation=req.elevation,
+        )
+    except AirError as error:
+        raise SystemExit(str(error)) from None
 
     # Sanity check for NaNs ------------------------------------------------------
     nan_cols = met_df.columns[met_df.isna().any()].tolist()

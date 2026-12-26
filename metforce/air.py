@@ -555,6 +555,14 @@ def output_folder(folder, name="Air folder"):
     return folder
 
 
+def cache_folder(tmp_data_folder):
+    """HRRR downloads are kept beside the temporary weather folder."""
+    temporary = Path(tmp_data_folder).expanduser().resolve()
+    if temporary == temporary.parent:
+        raise AirError("Choose a tmp_grib_folder below the filesystem root so HRRR can use a sibling folder.")
+    return output_folder(temporary.with_name(f"{temporary.name}-hrrr"), "Folder for HRRR downloads")
+
+
 def prepare_air(required, outfile, air, weather_paths):
     point = grid_point(required.latitude, required.longitude)
     folder = output_folder(air.folder or outfile.with_name(f"{outfile.stem}-air"))

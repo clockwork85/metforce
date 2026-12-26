@@ -104,6 +104,11 @@ After installing MetForce and creating a toml configuration file, you can run Me
 metforce.py /path/to/config.toml
 ```
 
+### Longwave From the Sky
+
+Without weather station data, the longwave from the sky comes from the HRRR weather
+model by default. See [CONFIGURATION.md](CONFIGURATION.md) to choose another source.
+
 ### Hourly Air Profiles
 
 To add hourly HRRR air profiles to a weather run, put this in its TOML file:
