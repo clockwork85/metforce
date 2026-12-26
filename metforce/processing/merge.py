@@ -5,17 +5,22 @@ import pandas as pd
 from metforce.data_types import Parameters
 from metforce.defaults import default_col_names
 from metforce.logger_config import logger
-from metforce.processing.util import add_date_columns, add_unused_columns, julian_to_datetime
+from metforce.processing.util import add_date_columns, add_unused_columns, combine_hours, julian_to_datetime
 
 
 # Function to merge dataframes and prepare for output
 def merge_and_prepare_for_output(parameters: Dict[str, Dict[str, str]],
-                                 dataframes: Dict[str, pd.DataFrame]) -> pd.DataFrame:
+                                 dataframes: Dict[str, pd.DataFrame],
+                                 steps: pd.DatetimeIndex | None = None) -> pd.DataFrame:
     # Remove the dataframe keys whose values are None
     dataframes = {key: value for key, value in dataframes.items() if value is not None}
 
     # Build the new dataframe with the DateTimes as the index to add columns to
     met_df = merge_met_dataframes(parameters, dataframes)
+
+    # Output steps longer than an hour were calculated for each of their hours
+    if steps is not None:
+        met_df = combine_hours(met_df, steps)
 
     # Add unused columns to the dataframe like Visibility, Aerosol, Cloud Cover, etc.
     met_df = add_unused_columns(met_df)

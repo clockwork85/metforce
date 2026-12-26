@@ -3,6 +3,8 @@ from typing import List, Tuple
 
 import pandas as pd
 
+from metforce.physics.wind import _spd_dir_to_uv, _uv_to_spd_dir
+
 def check_for_missing_dates(metdata: pd.DataFrame, date_range: pd.DatetimeIndex) -> List[datetime.datetime]:
 
     date_range_set = set(date_range)
@@ -38,6 +40,30 @@ def get_date_range_grib(start_range: str, end_range: str, freq: str) -> pd.Datet
     start, end = convert_str_to_datetime(start_range, end_range)
 
     return pd.date_range(start=start, end=end, freq=grib_freq)
+
+def hours_within(steps: pd.DatetimeIndex) -> pd.DatetimeIndex:
+    """Every hour of output steps that are several whole hours long. Other steps come back as they are."""
+    hour = pd.Timedelta("1h")
+    length = steps[0] + steps.freq - steps[0]
+    if length <= hour or length % hour:
+        return steps
+    return pd.date_range(steps[0], steps[-1] + steps.freq, freq="h", inclusive="left")
+
+def combine_hours(met_df: pd.DataFrame, steps: pd.DatetimeIndex) -> pd.DataFrame:
+    """
+    One row for each output step from its hours: the total precipitation, the sun's position in
+    the first hour, the direction of the mean wind vector, and the mean of everything else.
+    A station file can have no value for some of the hours. The others then count alone.
+    """
+    met_df = met_df.astype(float)
+    u, v = _spd_dir_to_uv(met_df["wind_speed"], met_df["wind_direction"])
+    hours = met_df.assign(u=u, v=v).groupby(steps[steps.searchsorted(met_df.index, side="right") - 1])
+    combined = hours.mean()
+    combined["precipitation"] = hours["precipitation"].sum(min_count=1)
+    combined[["zenith", "azimuth"]] = met_df[["zenith", "azimuth"]].reindex(steps)
+    speed, direction = _uv_to_spd_dir(combined["u"], combined["v"], calm_threshold_mps=0.0)
+    combined["wind_direction"] = direction.where(speed > 1e-6, hours["wind_direction"].first())
+    return combined[met_df.columns].reindex(steps)
 
 def add_unused_columns(met_df: pd.DataFrame) -> pd.DataFrame:
 

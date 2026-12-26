@@ -18,6 +18,11 @@ def process_coszenith(global_shortwave: pd.Series, zenith: float, fraction: floa
     diffuse_shortwave = global_shortwave - direct_shortwave
     return {'direct_shortwave': direct_shortwave, 'diffuse_shortwave': diffuse_shortwave}
 
+def _at_every_time(series: pd.Series) -> pd.Series:
+    """Fill the hours between the readings of a slow station, for the inputs of the pvlib models."""
+    return series.astype(float).interpolate("time", limit_direction="both")
+
+
 # Function for Global data processing
 def process_global_data(
         parameters: Parameters,
@@ -163,12 +168,12 @@ def process_global_data(
                 if "temperature" in parameters:
                     t_src = parameters["temperature"]["source"]
                     if t_src in dataframes and "temperature" in dataframes[t_src]:
-                        temp_c_series = dataframes[t_src]["temperature"]
+                        temp_c_series = _at_every_time(dataframes[t_src]["temperature"])
 
                 if "relative_humidity" in parameters:
                     rh_src = parameters["relative_humidity"]["source"]
                     if rh_src in dataframes and "relative_humidity" in dataframes[rh_src]:
-                        rh_percent_series = dataframes[rh_src]["relative_humidity"]
+                        rh_percent_series = _at_every_time(dataframes[rh_src]["relative_humidity"])
 
                 out = decompose_shortwave(
                     ghi=ghi, zenith=zenith, method=method,
@@ -183,7 +188,10 @@ def process_global_data(
         else:
             raise ValueError(f"Unknown source specifier {src!r} for {param}")
 
-    global_df = pd.DataFrame(derived, index=date_range)
+    # Without a total or a sun angle there is no split. The models give 0 there, which is not a result.
+    zenith = dataframes[parameters["zenith"]["source"]]["zenith"]
+    known = (ghi.notna() & zenith.reindex(ghi.index).notna()).reindex(date_range, fill_value=False)
+    global_df = pd.DataFrame(derived, index=date_range).where(known)
     logger.info(
             f"Built global shortwave dataframe with columns {list(global_df.columns)}"
     )
