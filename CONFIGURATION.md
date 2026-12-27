@@ -91,7 +91,8 @@ If an optional argument is not provided, these are the defaults:
 | wind_roughness  | 0.34                |
 
 These are the default data sources for each parameter if you leave something under parameters blank.
-Without a `metfile`, no station has measured the longwave, so `downwelling_lwir` is then `"hrrr"`:
+Without a `metfile`, no station has measured the wind or the longwave, so `wind_speed`, `wind_direction` and
+`downwelling_lwir` are then `"hrrr"`:
 
 | Parameter         | Default Source   |
 |-------------------|------------------|
@@ -115,8 +116,8 @@ These are the default sources without a `metfile` and without a `[parameters]` s
 | pressure          | "nldas2"         |
 | temperature       | "nldas2"         |
 | relative_humidity | "nldas2"         |
-| wind_speed        | "nldas2"         |
-| wind_direction    | "nldas2"         |
+| wind_speed        | "hrrr"           |
+| wind_direction    | "hrrr"           |
 | precipitation     | "nldas2"         |
 | global_shortwave  | "nldas2"         |
 | diffuse_shortwave | "pvlib_dirindex" |
@@ -155,8 +156,8 @@ The names and their values are classes 1 to 6 of the table of the World Meteorol
 Chapter 5, annex). Choose the ground that covers most of the area around the site, above all where the wind comes from.
 Your own value can be from 0.0001 to 0.5.
 
-- **The default is 0.34.** metforce has always used it, so older files stay the same. It is not a recommendation: for open
-  land with short grass, `"grass"` fits better.
+- **The default is 0.34.** metforce has always used it, so the step from 10 m to 2 m stays as it was in older files. It is
+  not a recommendation: for open land with short grass, `"grass"` fits better.
 - **The last three rows are rough values.** The calculation is made for plants that are much lower than 2 m. Among high crops
   or bushes, the real wind at 2 m is probably weaker than in the table.
 - **Only the step from 10 m to 2 m is calculated for your ground.** The model's wind at 10 m belongs to the ground of its own
@@ -168,22 +169,28 @@ Your own value can be from 0.0001 to 0.5.
 - The calculation is for a wind that is not changed by strong heating or cooling of the ground. On calm, sunny days and
   clear nights the real wind at 2 m can be different.
 
-The wind can also come from the HRRR weather model, which has a 3 km grid:
+Without a `metfile`, the wind comes from the HRRR weather model, which has a 3 km grid. A station's own measurement stays the
+default when there is one. Until December 27, 2026, the default without a station was NLDAS-2. To use NLDAS-2, name it for both:
 
 ```toml
 [parameters.wind_speed]
-source = "hrrr"
+source = "nldas2"
 
 [parameters.wind_direction]  # AdH does not use the direction
-source = "hrrr"
+source = "nldas2"
 ```
 
-Without a `metfile`, name a source for the other weather parameters too. A missing one, such as `temperature`, gets `"met"`,
-and the run stops.
+If you name only one of the two and have no `metfile`, the other one follows it. The other weather parameters then need a
+source too: a missing one, such as `temperature`, gets `"met"`, and the run stops. Of these, only the wind and the longwave
+can be left out. [config/test_met.toml](config/test_met.toml) names a source for every parameter, with NLDAS-2 for the wind.
 
-NLDAS-2 stays the default. Both were compared with the wind at 10 m that was measured at the seven SURFRAD stations of
-NOAA, on 37 days from 2021 to 2024. The table has the differences from the measured wind: the root mean square in m/s, and the
-average as a share of the measured average. All stations together have 2,023 hours.
+With NLDAS-2 for both and the same `wind_roughness`, you get the wind speeds of an older file with hourly rows again. Other
+columns can differ, see the notes on older files in the [README](README.md#data-columns-and-units).
+
+HRRR is the default because it had the smaller typical difference from measurements. HRRR and NLDAS-2 were compared with the
+wind at 10 m at the seven SURFRAD stations of NOAA, on 37 days from 2021 to 2024. The table has the differences from the
+measured wind: the root mean square in m/s, and the average as a share of the measured average. All stations together have
+2,023 hours.
 
 | Station                    | Measured, m/s | Root mean square, HRRR | Root mean square, NLDAS-2 | Average, HRRR | Average, NLDAS-2 |
 |----------------------------|---------------|------------------------|---------------------------|---------------|------------------|
@@ -196,8 +203,9 @@ average as a share of the measured average. All stations together have 2,023 hou
 | Sioux Falls, South Dakota  | 4.02          | 1.18                   | 1.56                      | +13%          | +18%             |
 | All seven                  | 3.64          | 1.51                   | 2.09                      | -2%           | +10%             |
 
-HRRR had the smaller root mean square at all seven stations, but its average is not the closer one everywhere. The wind at
-2 m was not compared, because these stations do not measure it.
+HRRR had the smaller root mean square at all seven stations, but its average is not the closer one everywhere. Seven
+stations do not show which model is closer at your site. The wind at 2 m was not compared, because these stations do not
+measure it.
 
 The rules for places, dates and missing hours are the same as for the longwave below. Between whole hours, the speed lies
 on a straight line. HRRR gives its wind along its own grid, and metforce turns the direction to true north.

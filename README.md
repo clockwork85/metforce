@@ -14,11 +14,13 @@ Please follow the instructions provided in the [INSTALLATION.md](INSTALLATION.md
 
 ## Data Sources and Configuration
 
-Data generation primarily comes from two sources:
+Data generation primarily comes from three sources:
 
 1. **Meteorological weather stations:** Data from local weather stations provide detailed and accurate meteorological data.
 
 2. **NASA NLDAS Data:** The North American Land Data Assimilation System (NLDAS) is a collaboration project between NASA and several other organizations to provide high-quality, high-resolution data on various environmental and meteorological variables over North America.
+
+3. **NOAA HRRR Data:** The High-Resolution Rapid Refresh (HRRR) is a weather model for the continental United States with a 3 km grid. Without a weather station, the wind and the longwave from the sky come from it by default.
 
 Additionally, MetForce utilizes PVLib, a popular open-source library, to calculate zenith and azimuth data. 
 
@@ -131,9 +133,9 @@ metforce.py /path/to/config.toml
 
 ### Wind at 2 m
 
-Wind from a weather model is calculated from 10 m down to 2 m, and the ground decides how much slower it is there. Set
-`wind_roughness` to a name such as `"grass"`. See [CONFIGURATION.md](CONFIGURATION.md#wind-at-2-m) for the names and for
-wind from HRRR.
+Without weather station data, the wind comes from the HRRR weather model by default. Wind from HRRR or NLDAS-2 is calculated
+from 10 m down to 2 m, and the ground decides how much slower it is there. Set `wind_roughness` to a name such as `"grass"`.
+See [CONFIGURATION.md](CONFIGURATION.md#wind-at-2-m) for the names and for wind from NLDAS-2.
 
 ### Longwave From the Sky
 
