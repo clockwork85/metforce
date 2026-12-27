@@ -10,8 +10,8 @@ from metforce.defaults import (
     default_global_coszenith,
     default_met,
     default_met_keys,
-    default_longwave_source,
     default_met_sources,
+    default_model_sources,
     default_met_grib,
     default_optional_met,
     hrrr_parameters,
@@ -219,7 +219,7 @@ class MetforceConfig(BaseModel):
 
         # If neither parameters nor metfile -> GRIB/NLDAS defaults
         if parameters is None:
-            logger.info("No parameters specified and no metfile; using NLDAS2 defaults, with longwave from HRRR")
+            logger.info("No parameters specified and no metfile; using NLDAS2 defaults, with wind and longwave from HRRR")
             vals["parameters"] = default_met_grib
             parameters = vals["parameters"]
 
@@ -243,13 +243,20 @@ class MetforceConfig(BaseModel):
                              'The share of the direct part decides a fixed split. Give direct_shortwave a source, '
                              'such as "global_80%".')
 
+        # Without a station, speed and direction are of one model, so the one without a source follows the other one.
+        if not metfile:
+            wind = parameters["wind_speed"], parameters["wind_direction"]
+            named = wind[0].get("source") or wind[1].get("source")
+            for part in wind:
+                part["source"] = part.get("source") or named
+
         # Fill per-parameter source/key/fraction defaults
         for param, settings in parameters.items():
             source = settings.get("source")
             if source is None:
                 settings["source"] = default_met_sources[param]
-                if param == "downwelling_lwir" and not metfile:
-                    settings["source"] = default_longwave_source
+                if not metfile:
+                    settings["source"] = default_model_sources.get(param, settings["source"])
             if settings["source"] == "met" and not settings.get("key"):
                 settings["key"] = default_met_keys[param]
             if source == "global_fraction" and settings.get("fraction") is None:

@@ -28,20 +28,20 @@ default_met = {
 
 hrrr_parameters = ("downwelling_lwir", "wind_speed", "wind_direction")
 
-# For a run without a station, which would have measured it.
-default_longwave_source = "hrrr"
+# For a run without a station, which would have measured them. [parameters] can leave these out.
+default_model_sources = {"wind_speed": "hrrr", "wind_direction": "hrrr", "downwelling_lwir": "hrrr"}
 
 default_met_grib = {
     "pressure": {"source": "nldas2"},
     "temperature": {"source": "nldas2"},
     "relative_humidity": {"source": "nldas2"},
-    "wind_speed": {"source": "nldas2"},
-    "wind_direction": {"source": "nldas2"},
+    "wind_speed": {"source": default_model_sources["wind_speed"]},
+    "wind_direction": {"source": default_model_sources["wind_direction"]},
     "precipitation": {"source": "nldas2"},
     "global_shortwave": {"source": "nldas2"},
     "diffuse_shortwave": {"source": "pvlib_dirindex"},
     "direct_shortwave": {"source": "pvlib_dirindex"},
-    "downwelling_lwir": {"source": default_longwave_source},
+    "downwelling_lwir": {"source": default_model_sources["downwelling_lwir"]},
     "zenith": {"source": "pvlib"},
     "azimuth": {"source": "pvlib"},
 }

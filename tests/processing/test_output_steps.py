@@ -20,8 +20,7 @@ from metforce.processing.util import combine_hours, hours_within
 
 ROOT = Path(__file__).resolve().parents[2]
 DAY = "2022-10-13"
-FROM_NLDAS = [name for name, settings in defaults.default_met_grib.items()
-              if settings["source"] == "nldas2"] + ["downwelling_lwir"]
+FROM_NLDAS = list(nldas2.nldas2_function_mapper)
 STATION = dict(BP_mbar=1010.0, AirT_2M=15.0, RH_2M=60.0, Wind_Spd_2M=2.0, Wind_Dir_2M=180.0,
                Precip_Tot=0.25, PIR_Flux=250.0, PSP_Total=600.0)
 
@@ -521,7 +520,7 @@ def test_missing_hours_and_calm_wind_in_a_long_step():
 
 @pytest.mark.parametrize("optional, parameters, reason, names", [
     ("", sources(FROM_NLDAS, "nldas2"), "pull_nldas2 is false", FROM_NLDAS),
-    (NLDAS, sources(["temperature"], "nldas2"), "there is no station file", set(FROM_NLDAS) - {"temperature", "downwelling_lwir"}),
+    (NLDAS, sources(["temperature"], "nldas2"), "there is no station file", set(FROM_NLDAS) - {"temperature", *defaults.default_model_sources}),
 ])
 def test_a_source_that_is_not_available_is_named_before_any_download(command, monkeypatch, optional, parameters, reason, names):
     monkeypatch.setattr(nldas2, "_earthaccess_login", lambda: pytest.fail("a download was started"))

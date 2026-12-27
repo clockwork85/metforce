@@ -156,10 +156,31 @@ def test_a_roughness_that_cannot_be_used_is_refused(value):
         settings({"wind_roughness": value})
 
 
-def test_nothing_changes_without_the_new_settings():
-    before = settings()
-    assert before.optional.wind_roughness == 0.34
-    assert {before.parameters.parameters[name]["source"] for name in WIND} == {"nldas2"}
+def wind_sources(optional=None, **sources):
+    parameters = settings(optional, **sources).parameters.parameters
+    return [parameters[name]["source"] for name in WIND]
+
+
+def test_hrrr_is_the_default_where_no_station_measured_the_wind():
+    before = repr((defaults.default_met, defaults.default_met_grib))
+    station, no_station = {"metfile": "station.xlsx"}, {"metfile": ""}
+    assert wind_sources() == wind_sources(temperature="nldas2") == ["hrrr", "hrrr"]
+    assert wind_sources(no_station) == wind_sources(no_station, temperature="nldas2") == ["hrrr", "hrrr"]
+    assert wind_sources(station) == wind_sources(station, temperature="nldas2") == ["met", "met"]
+    for named in ("nldas2", "hrrr", "met"):
+        wanted = dict(wind_speed=named, wind_direction=named)
+        assert wind_sources(**wanted) == wind_sources(station, **wanted) == [named, named]
+        # Never the speed of one model with the direction of another one, unless both are named.
+        assert wind_sources(wind_speed=named) == wind_sources(no_station, wind_direction=named) == [named, named]
+        assert wind_sources(station, wind_speed=named) == [named, "met"]
+        assert wind_sources(station, wind_direction=named) == ["met", named]
+    assert wind_sources(wind_speed="nldas2", wind_direction="hrrr") == ["nldas2", "hrrr"]
+    assert wind_sources() == ["hrrr", "hrrr"]
+    assert repr((defaults.default_met, defaults.default_met_grib)) == before
+
+
+def test_the_roughness_stays_the_same_without_a_setting():
+    assert settings().optional.wind_roughness == 0.34
     assert speed_at_2m(10.0, 0.34) == pytest.approx(5.2403, abs=1e-4)
     assert [round(float(speed_at_2m(1.0, value)), 2) for value in GROUND_ROUGHNESS.values()] == [0.85, 0.79, 0.72, 0.65, 0.56, 0.46]
 

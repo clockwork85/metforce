@@ -21,23 +21,25 @@ REQUIRED = SITE | dict(elevation=55, start_range="2022-10-13 00:00", end_range="
 LONGWAVE = {"downwelling_lwir": {"source": "hrrr"}}
 
 
-def tile_url(hour, point):
-    base = f"{air.TILES}/sfc/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/surface/DLWRF/surface/DLWRF"
+def tile_url(hour, point, level="surface", field="DLWRF"):
+    base = f"{air.TILES}/sfc/{hour:%Y%m%d}/{hour:%Y%m%d_%H}z_anl.zarr/{level}/{field}/{level}/{field}"
     return f"{base}/{point.row // 150}.{point.col // 150}"
 
 
 @pytest.fixture
 def archive(monkeypatch):
-    """HRRR with 300, 320, 340 and 360 W/m2 at the site and other values around it."""
+    """HRRR with 300, 320, 340 and 360 W/m2 and a wind of 4 m/s at the site, and other values around it."""
     point, stored, calls = air.grid_point(**SITE), {}, []
 
-    def add(hour, value):
+    def add(hour, value, *field):
         block = np.full((150, 150), 111, dtype="<f4")
         block[point.row % 150, point.col % 150] = value
-        stored[tile_url(hour, point)] = Blosc().encode(block)
+        stored[tile_url(hour, point, *field)] = Blosc().encode(block)
 
     for i, hour in enumerate(HOURS):
         add(hour, 300 + 20 * i)
+        for field in ("UGRD", "VGRD"):
+            add(hour, -np.sqrt(8), "10m_above_ground", field)
 
     def fetch(url, span=None, *, session):
         calls.append(url)
@@ -258,10 +260,12 @@ def default_run(folder, site=SITE):
                    tmp_data_folder=str(folder / "cache"), freq="1h", elevation=55)
 
 
-def test_a_run_without_a_station_takes_only_the_longwave_from_hrrr(archive, nldas, tmp_path):
+def test_a_run_without_a_station_takes_longwave_and_wind_from_hrrr(archive, nldas, tmp_path):
     result = default_run(tmp_path)
     assert result.index.equals(HOURS)
     assert result.downwelling_lwir.tolist() == [300, 320, 340, 360]
+    assert result.wind_speed.tolist() == pytest.approx([4 * 0.52403] * 4, abs=1e-4)
+    assert result.wind_direction.tolist() == pytest.approx([45 + air.grid_north(archive[3].longitude)] * 4, abs=0.01)
     assert result.temperature.tolist() == result.pressure.tolist() == [10] * 4
     assert nldas == [4]
 
