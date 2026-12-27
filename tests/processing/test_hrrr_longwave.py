@@ -136,7 +136,7 @@ def test_the_full_file_is_used_when_a_tile_is_missing(archive, tmp_path, monkeyp
 
 @pytest.mark.parametrize("site, rows, reason", [
     (dict(latitude=60.0, longitude=20.0), HOURS, "outside the HRRR grid"),
-    (SITE, pd.date_range("2016-08-23 13:00", periods=2, freq="h"), "longwave starts at 2016-08-23T14:00:00Z"),
+    (SITE, pd.date_range("2016-08-23 13:00", periods=2, freq="h"), "longwave from 2016-08-23T14:00:00Z on"),
 ])
 def test_a_site_or_date_without_hrrr_stops_before_any_download(archive, tmp_path, site, rows, reason):
     with pytest.raises(air.AirError, match=reason) as error:
@@ -181,7 +181,7 @@ def test_a_named_source_is_kept(source):
 
 
 def test_hrrr_is_refused_for_other_rows():
-    with pytest.raises(ValueError, match="works for downwelling_lwir only, not for temperature"):
+    with pytest.raises(ValueError, match="works for downwelling_lwir, wind_speed, wind_direction only, not for temperature"):
         sources(parameters={"temperature": {"source": "hrrr"}})
 
 

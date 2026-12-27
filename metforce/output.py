@@ -294,11 +294,25 @@ def _describe_row_times(ds: xr.Dataset, parameters: Mapping[str, Any], several_h
             "the total is in the row of the whole hour, and the rows between have 0."))))
 
 
+def _describe_wind_height(ds: xr.Dataset, parameters: Mapping[str, Any], roughness: float | None) -> None:
+    """Say how a weather model's wind at 10 m became the wind at 2 m."""
+    settings = parameters.get("wind_speed") or {}
+    if "wind_speed" not in ds or roughness is None or settings.get("source") not in ("nldas2", "hrrr"):
+        return
+    ds["wind_speed"].attrs["roughness_length_m"] = roughness
+    if not (settings.get("metadata") or {}).get("comment_replace"):
+        ds["wind_speed"].attrs["comment"] += (
+            f" This is the wind at 2 m, calculated from the model's wind at 10 m with a roughness length of {roughness:g} m.")
+
+
 def _add_hrrr_provenance(ds: xr.Dataset, cf_var: str, merged_metadata: dict[str, Any]) -> None:
     """Say that a variable is HRRR's own value at the nearest grid point."""
+    clouds = ", clouds included" if cf_var == _PARAM_TO_CF["downwelling_lwir"] else ""
+    between = "Values between whole hours are on a straight line."
+    if cf_var == "wind_from_direction":
+        between = "Turned from HRRR's grid to true north. Between whole hours, the wind vector is on a straight line."
     comment = " ".join(filter(None, (
-        "HRRR analysis at the nearest grid point, clouds included. "
-        "Values between whole hours are on a straight line.",
+        f"HRRR analysis at the nearest grid point{clouds}. {between}",
         merged_metadata.get("comment"),
     )))
     ds[cf_var].attrs.update({
@@ -774,6 +788,7 @@ def build_netcdf_dataset(
                     ds[cf_var].attrs["comment"] = merged_metadata["comment"]
                 _add_quality_assessment(ds, cf_var)
 
+        _describe_wind_height(ds, parameters, meta.get("wind_roughness_m"))
         _describe_row_times(ds, parameters, several_hours)
 
     # --- Optional visibility & aerosol -----------------------------------------

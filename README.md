@@ -51,8 +51,8 @@ Each data column in the dataset is associated with a specific unit. The followin
 | pressure          | Press             | Millibar (mbar) |
 | temperature       | Temp              | Degrees Celsius (°C) |
 | relative_humidity | RH                | Percent (%) |
-| wind_speed        | WndSpd            | Meters per Second (m/s) |
-| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from north |
+| wind_speed        | WndSpd            | Meters per Second (m/s), at 2 m above the ground |
+| wind_direction    | WndDir            | Degrees (°), where the wind comes from, clockwise from true north |
 | visibility        | Vis               | Meters (m) |
 | aerosol           | Aer               | Meters (m) |
 | precipitation     | Precip            | Millimeters (mm) |
@@ -128,6 +128,12 @@ After installing MetForce and creating a toml configuration file, you can run Me
 ```bash
 metforce.py /path/to/config.toml
 ```
+
+### Wind at 2 m
+
+Wind from a weather model is calculated from 10 m down to 2 m, and the ground decides how much slower it is there. Set
+`wind_roughness` to a name such as `"grass"`. See [CONFIGURATION.md](CONFIGURATION.md#wind-at-2-m) for the names and for
+wind from HRRR.
 
 ### Longwave From the Sky
 

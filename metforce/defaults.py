@@ -26,6 +26,8 @@ default_met = {
     "azimuth": {},
 }
 
+hrrr_parameters = ("downwelling_lwir", "wind_speed", "wind_direction")
+
 # For a run without a station, which would have measured it.
 default_longwave_source = "hrrr"
 

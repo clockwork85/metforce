@@ -13,7 +13,7 @@ programs that read the file rely on this: they draw a line from one row to the n
 | Sun's position | The position at 15:00 |
 | NLDAS-2, except precipitation | The value at 15:00. The NLDAS-2 files say `time: point` |
 | NLDAS-2 precipitation | **Exception:** the total from 14:00 to 15:00, as NLDAS-2 gives it |
-| HRRR longwave and air profiles | The value at 15:00 |
+| HRRR longwave, wind and air profiles | The value at 15:00 |
 | Station, except precipitation | The average of the readings after 14:30, up to and including 15:30 |
 | Station precipitation | The total of the same readings |
 | Direct and diffuse sunlight, if calculated | Split from the row's total sunlight with the row's sun position |

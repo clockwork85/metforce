@@ -15,6 +15,7 @@ from metforce.config import parse_config
 from metforce.data_types import Parameters
 from metforce.logger_config import logger, set_loglevel
 from metforce.output import create_header, write_met_data, build_netcdf_dataset, write_netcdf, write_outputs
+from metforce.physics.wind import DEFAULT_ROUGHNESS
 from metforce.processing import merge_and_prepare_for_output
 from metforce.processing.metstation import read_metstation_data
 from metforce.processing.util import hours_within
@@ -40,6 +41,7 @@ def process_met_data(
     interp_method: str | None = None,
     metstation_freq: str | None = None,
     elevation: float | None = None,
+    wind_roughness: float = DEFAULT_ROUGHNESS,
 ) -> pd.DataFrame:
     """High‑level workflow driver.
 
@@ -76,6 +78,7 @@ def process_met_data(
             "latitude": latitude,
             "longitude": longitude,
             "tmp_data_folder": tmp_data_folder,
+            "wind_roughness": wind_roughness,
         },
         Source.NLDAS2.value: {
             "parameters": parameters,
@@ -87,6 +90,7 @@ def process_met_data(
             "pull_nldas2": pull_nldas2,
             "cleanup_folder": cleanup_folder,
             "interp_method": interp_method,
+            "wind_roughness": wind_roughness,
         },
         Source.MET.value: {
             "parameters": parameters,
@@ -194,6 +198,7 @@ def _cli() -> None:
             interp_method=opt.interp_method,
             metstation_freq=opt.metstation_freq,
             elevation=req.elevation,
+            wind_roughness=opt.wind_roughness,
         )
     except AirError as error:
         raise SystemExit(str(error)) from None
@@ -226,6 +231,7 @@ def _cli() -> None:
         "latitude": req.latitude,
         "longitude": req.longitude,
         "elevation_m": req.elevation,
+        "wind_roughness_m": opt.wind_roughness,
     }
 
 

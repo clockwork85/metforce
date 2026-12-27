@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from metforce.logger_config import logger
-from metforce.physics.wind import wind_from_direction
+from metforce.physics.wind import DEFAULT_ROUGHNESS, speed_at_2m, wind_from_direction
 
 class GID(Enum):
     TMP_2M_ABOVE_GROUND_TEMPERATURE = 0
@@ -69,12 +69,12 @@ def get_meridional_wind_speed_grib(gid_list: List, latitude: float, longitude: f
     nearest = eccodes.codes_grib_find_nearest(gid, latitude, longitude)[0]
     meridional_wind_speed = nearest.value
     return meridional_wind_speed
-def get_wind_speed_grib(gid_list: List, latitude: float, longitude: float, surface_roughness: float=0.34) -> float:
+def get_wind_speed_grib(gid_list: List, latitude: float, longitude: float, surface_roughness: float = DEFAULT_ROUGHNESS) -> float:
     zonal_wind_speed = get_zonal_wind_speed_grib(gid_list, latitude, longitude)
     meridional_wind_speed = get_meridional_wind_speed_grib(gid_list, latitude, longitude)
 
     wind_speed_10m = np.sqrt(zonal_wind_speed**2 + meridional_wind_speed**2)
-    wind_speed_2m = wind_speed_10m * np.log(2/surface_roughness) / np.log(10/surface_roughness)
+    wind_speed_2m = speed_at_2m(wind_speed_10m, surface_roughness)
 
     return wind_speed_2m
 

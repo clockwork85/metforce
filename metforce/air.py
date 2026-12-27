@@ -29,6 +29,7 @@ GRIB = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com"
 GRIB_DECODE_LOCK = Lock()
 LEVELS = (1013.2, *range(1000, 49, -25))
 RADIUS_M = 6371229
+GRID_PARALLEL, GRID_MERIDIAN = 38.5, -97.5  # HRRR's map, in degrees
 GRAVITY = 9.80665
 COLUMNS = ("height_m", "pressure_hpa", "temperature_k", "relative_humidity_percent")
 NC_COLUMNS = (
@@ -49,6 +50,7 @@ GROUND = (("surface", "HGT"), ("surface", "PRES"), ("2m_above_ground", "TMP"))
 WATER = ("entire_atmosphere_single_layer", "PWAT")
 CLOUD = ("entire_atmosphere", "TCDC")
 LONGWAVE = ("surface", "DLWRF")
+WIND = (("10m_above_ground", "UGRD"), ("10m_above_ground", "VGRD"))
 # GRIB2 discipline 0 parameter category and number.
 GRIB_PARAMETERS = {
     "HGT": (3, 5),
@@ -59,6 +61,8 @@ GRIB_PARAMETERS = {
     "PWAT": (1, 3),
     "TCDC": (6, 1),
     "DLWRF": (5, 3),
+    "UGRD": (2, 2),
+    "VGRD": (2, 3),
 }
 
 
@@ -83,18 +87,23 @@ class GridPoint:
     distance_m: float
 
 
+def grid_north(longitude: float) -> float:
+    """Direction of HRRR's grid north, in degrees clockwise from true north. HRRR gives its wind along the grid."""
+    return math.sin(math.radians(GRID_PARALLEL)) * (longitude - GRID_MERIDIAN)
+
+
 def grid_point(latitude: float, longitude: float) -> GridPoint:
     if not (-90 < latitude < 90 and -180 <= longitude <= 180):
         raise AirError("The site must be within the HRRR grid for the continental United States.")
 
     # Spherical Lambert conformal conic with both standard parallels at 38.5 N.
-    parallel = math.radians(38.5)
+    parallel = math.radians(GRID_PARALLEL)
     cone = math.sin(parallel)
     factor = RADIUS_M * math.cos(parallel) * math.tan(math.pi / 4 + parallel / 2)**cone / cone
 
     def project(lat, lon):
         radius = factor / math.tan(math.pi / 4 + math.radians(lat) / 2)**cone
-        angle = cone * math.radians(lon + 97.5)
+        angle = cone * math.radians(lon - GRID_MERIDIAN)
         return radius * math.sin(angle), -radius * math.cos(angle)
 
     x0, y0 = project(21.138123, -122.719528)
@@ -105,7 +114,7 @@ def grid_point(latitude: float, longitude: float) -> GridPoint:
     col, row = math.floor(i + 0.5), math.floor(j + 0.5)
     gx, gy = x0 + col * 3000, y0 + row * 3000
     lat = 2 * math.atan((factor / math.hypot(gx, gy))**(1 / cone)) - math.pi / 2
-    lon = math.atan2(gx, -gy) / cone - math.radians(97.5)
+    lon = math.atan2(gx, -gy) / cone + math.radians(GRID_MERIDIAN)
     lat0, lon0 = map(math.radians, (latitude, longitude))
     hav = math.sin((lat - lat0) / 2)**2 + math.cos(lat) * math.cos(lat0) * math.sin((lon - lon0) / 2)**2
     return GridPoint(row, col, math.degrees(lat), math.degrees(lon), 2 * RADIUS_M * math.asin(math.sqrt(hav)))
@@ -279,12 +288,14 @@ def check_grib_field(ec, message, level, field):
     else:
         scale = ec.codes_get_long(message, "scaleFactorOfFirstFixedSurface")
         value = ec.codes_get_long(message, "scaledValueOfFirstFixedSurface") * 10.0**(-scale)
-        if level == "2m_above_ground":
-            matches = surface == 103 and value == 2
+        if level.endswith("m_above_ground"):
+            matches = surface == 103 and value == int(level.split("m_")[0])
         else:
             matches = surface == 100 and math.isclose(value, 100 * float(level[:-2]), abs_tol=0.1)
     if not matches:
         raise ValueError(f"HRRR GRIB message for {field} is not at {level}")
+    if (level, field) in WIND and not ec.codes_get_long(message, "uvRelativeToGrid"):
+        raise ValueError(f"HRRR GRIB message for {field} is not along the grid")
 
 
 def grib_value(raw, *, ec, hour, point, level, field):
@@ -325,8 +336,8 @@ def grib_reader(cache, hour, point):
     def read(level, field):
         if level in (WATER[0], CLOUD[0]):
             labels = ("entire atmosphere", "entire atmosphere (considered as a single layer)")
-        elif level == "2m_above_ground":
-            labels = ("2 m above ground",)
+        elif level.endswith("m_above_ground"):
+            labels = (level.replace("m_", " m ").replace("_", " "),)
         else:
             label = f"{level[:-2]} mb" if level.endswith("mb") else level
             labels = (label,)
